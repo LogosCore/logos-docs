@@ -134,14 +134,16 @@ MongoDB resolves the database engine decision listed as pending in the
     as it passed);
   - `desktop-recordings`: the desktops' and the terminals' recordings,
     each in parts as core kept it
-    ([Recordings](../contracts/minion-messages/tunnels/#recordings)).
+    ([Recordings](../contracts/minion-messages/tunnels/#recordings));
+  - `operation-files`: the files operators keep in an operation, on its
+    Files page, each as it was uploaded.
 - **Volumes**: each bucket keeps its objects in volumes of its own, and a
   volume server has room for about one volume per size limit of a volume
   in its free disk: per GB, as the Compose file's image and the Helm
   chart cap a volume at 1 GB. A bucket grows one volume at a time
   (`WEED_MASTER_VOLUME_GROWTH_COPY_1=1` on the master, in the Compose
   file and the Helm chart's values). SeaweedFS's default of 7 would have
-  the six buckets take 49 volumes before they hold anything: on a small
+  the seven buckets take 49 volumes before they hold anything: on a small
   disk the bucket written last would fail every write ("no free volumes
   left"). A bucket that cannot grow needs free disk on the volume server.
 - **Watched and maintained** on the admins' Storage page: what each
@@ -166,8 +168,8 @@ MongoDB resolves the database engine decision listed as pending in the
     link (`/api/channel/link`) and connection sockets
     (`/api/channel/connection`), a factory's factory link
     (`/api/factory/link`);
-  - task files and minion streams, unbuffered and without nginx's body
-    limit;
+  - task files, operation files and minion streams, unbuffered and
+    without nginx's body limit;
   - `/` → the web app.
 - **The image**: `ghcr.io/logoscore/logos-nginx`, built from
   `logos-core/deploy/nginx` and published with every change there (tags
