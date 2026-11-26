@@ -135,8 +135,8 @@ MongoDB resolves the database engine decision listed as pending in the
   - `desktop-recordings`: the desktops' and the terminals' recordings,
     each in parts as core kept it
     ([Recordings](../contracts/minion-messages/tunnels/#recordings));
-  - `operation-files`: the files operators keep in an operation, on its
-    Files page, each as it was uploaded.
+  - `operation-files`: the files operators keep in an operation, in
+    groups, on its Files page, each as it was uploaded.
 - **Volumes**: each bucket keeps its objects in volumes of its own, and a
   volume server has room for about one volume per size limit of a volume
   in its free disk: per GB, as the Compose file's image and the Helm
