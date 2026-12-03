@@ -347,9 +347,10 @@ Core calls a `bind-call` minion:
 ## The control link and connection sockets: formats
 
 Both are WebSockets the channel opens to core, beside the sync call, behind
-the same registration gate: an instance that is not registered, or is dead
-or blocked, gets **403** at the handshake (the link takes a registered
-channel instance only), and **503** when core cannot read its registry. A
+the same registration gate: an instance that is not a registered channel
+carrying minions (unknown, dead or blocked, or one that declared no minion
+connection schema) gets **403** at the handshake, and **503** when core
+cannot read its registry. A
 handshake missing a header gets **400**, as does a socket of another kind
 than the two, or a `bind-persistent` one naming no open; a socket naming an
 open core is not waiting for, or one another socket took, gets **409**. An

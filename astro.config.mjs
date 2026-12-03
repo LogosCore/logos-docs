@@ -113,6 +113,7 @@ export default defineConfig({
                 { slug: "contracts/channel-core-sync" },
                 { slug: "contracts/channel-core-connections" },
                 { slug: "contracts/agentless-channels" },
+                { slug: "contracts/file-distribution" },
               ],
             },
             {

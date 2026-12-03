@@ -192,7 +192,7 @@ minion can open. In the dev stack, the channel's container's log
 
 | What happens | Where it shows | Why |
 |---|---|---|
-| Every message gets the channel's failure answer | Channel: core answered 403 | The channel instance is not registered with core, or is blocked. |
+| Every message gets the channel's failure answer | Channel: core answered 403 | The channel instance is not registered with core, is blocked, or declares no minion connection schema. |
 | Every message gets the channel's failure answer | Channel: core answered 422. Core: "minion message under an unknown id" | Core knows no build, temporary id or session by that id: a build id core never made (a minion built from a test request), a deleted build, a temporary id past the 10 minutes after its hello, a session core forgot. |
 | Every message gets the channel's failure answer | Channel: 422. Core: "minion message does not open" | The frame does not open: the keys of another id (the build's after staging, say), the wrong direction byte, a tag not computed over the id, bad padding. |
 | Every message gets the channel's failure answer | Channel: 422. Core: "minion message is not CBOR" or "minion message head" | Not CBOR in the protocol's subset (an indefinite length, a tag, a key twice, invalid UTF-8), over 768 KiB, `v` not 3, both or neither of `id` and `re`, an id not 16 bytes, more than 256 items. |

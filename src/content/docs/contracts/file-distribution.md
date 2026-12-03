@@ -1,0 +1,300 @@
+---
+title: "File Distribution"
+---
+
+A channel can **distribute files**: hand out the files operators keep in an
+operation (its Files page) to whoever the channel serves, by the file's
+**distribution strategies**. A strategy says how many downloads the file has
+left, whether it is on, and until when; one that a channel distributes by
+also names that channel's instance and carries the channel's own params for
+it (where the file is served, under which name). The channel declares the
+params it takes; core keeps the strategies, tells the channel which of them
+it serves now, each by its id and params alone, and decides each download
+the channel asks for.
+
+```mermaid
+sequenceDiagram
+    participant O as Operator
+    participant C as Core
+    participant CH as Channel instance
+    participant X as Who the channel serves
+    CH->>C: module.register, declaring distribution and its params
+    C->>CH: distribution.sync: the instance's active strategies, ids and params
+    O->>C: a strategy for a file: the instance, its params, 5 downloads
+    C->>CH: distribution.update: the new strategy's id and params
+    X->>CH: asks for the file, the channel's own way
+    CH->>C: distribution.fetch: the strategy's id
+    Note over C: active: one download taken off, 4 left
+    C-->>CH: a link to the file
+    CH->>C: GET the link
+    C-->>CH: the file's bytes
+    CH-->>X: the file
+    O->>C: turns the strategy off
+    C->>CH: distribution.update: the strategy's id, removed
+```
+
+How the file reaches whoever asks for it (a path, a message, a share) is the
+channel's own: its params say what the channel needs to know for each
+strategy, and its README says how it serves them.
+
+## Declaring it
+
+A channel declares the params of its strategies at
+[`module.register`](../module-lifecycle/#moduleregister), under
+`distribution`:
+
+```json
+{
+  "fields": [
+    { "key": "path", "num": 1, "type": "string", "format": "path", "label": "Path", "description": "Where the file is served, e.g. /updates/setup.exe.", "required": true, "pattern": "^/" },
+    { "key": "save_as", "num": 2, "type": "string", "label": "Saved as", "description": "The name the download is saved under. Empty: the file's own." }
+  ],
+  "summary": ["path"]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `fields[]` | The params a strategy takes, at most 32: [field specs](../field-types/), of every type but `file` and the credential types. Each has a `num` (1 to 65535, once in the list), as every channel field has, and may apply only while another of them, an enum, holds some values (`when`, as a connection kind's fields: [Fields that depend on another](../minion-connection/#fields-that-depend-on-another)); none is `advanced`. An empty list: the channel distributes with no params. |
+| `summary` | Optional. Up to 4 keys of `fields`, none a secret: the params that tell its strategies apart, for people (a path). The app shows a strategy by them; without them, by the first params set. |
+
+- **Only a channel declares it.** A declaration from another module type, or
+  an invalid one, fails the registration with `validation_failed`, as an
+  invalid connection schema does.
+- **A channel may do only this.** One that declares `distribution` and no
+  [`connection`](../minion-connection/) carries no minions: no endpoint,
+  build or target can name it, and core refuses its sync calls, connection
+  sockets and control link with **403** ([HTTP
+  Sync](../channel-core-sync/#core-side-checks)). Give it a module name of
+  its own: endpoints name a channel kind, by the latest schema any of its
+  instances declared ([The schema](../minion-connection/#the-schema)).
+- **The latest registration's.** An instance that registers without it no
+  longer distributes: its strategies stay as they are, core tells it nothing
+  and refuses its fetches, until it declares it again.
+- **In the Go SDK**: channel-core's `distribution.Distributor`, given as
+  `channel.Config.Distribution` ([In channel-core](#in-channel-core)).
+
+## Strategies
+
+An operator gives a file its distribution strategies in the app. Each
+strategy:
+
+- **names one channel instance** (`http-1`), a channel that declares
+  distribution, running or not: only that instance is told about it and may
+  fetch its file. An instance deployed again under another id is another
+  channel: its strategies are edited to name it.
+- **holds the instance's params**, checked against its declaration when the
+  strategy is saved, and again whenever it is read: a strategy whose params
+  no longer fit (the channel declared others since) shows why, and is still
+  sent as it is.
+- **has its downloads, on or off, and its end**: `available_downloads` (0 or
+  more), `active`, and `active_until` (none: no end).
+
+A strategy's state, at a time, is the first of these that holds:
+
+| State | When |
+|---|---|
+| `inactive` | `active` is false: an operator turned it off. |
+| `expired` | `active_until` is set and the time is not before it. |
+| `used_up` | `available_downloads` is 0. |
+| `active` | Otherwise: it serves. |
+
+Only an `active` strategy reaches the channel: core tells the instance about
+it ([What core tells the channel](#what-core-tells-the-channel)) and grants
+its fetches, each taking one download off ([Asking for a
+file](#asking-for-a-file)). The channel never learns of the others, nor of
+any strategy's state, downloads or end: those are for operators, in the app.
+
+## What core tells the channel
+
+Core calls the instance on its `rpc_queue`
+(`logos.channel.rpc.<instance>`) in the [AMQP envelope](../amqp-envelope/),
+as it calls modules for [management](../module-management/):
+
+| `type` | Direction | Summary |
+|---|---|---|
+| `distribution.sync` | core → channel | The instance's active strategies, all of them: what the channel serves from now on. |
+| `distribution.update` | core → channel | The strategies that came to serve or whose params changed, and those that stopped. |
+| `distribution.fetch` | channel → core | Asks for a strategy's file ([Asking for a file](#asking-for-a-file)). |
+
+### A strategy as the channel gets it
+
+```json
+{
+  "strategy_id": "3b241101-e2bb-4255-8caf-4136c566a962",
+  "params": { "path": "/updates/setup.exe" }
+}
+```
+
+- `strategy_id` is what the channel asks core for the file by.
+- `params` are the strategy's values over the defaults the instance
+  declared, for the params that apply (`when`): the channel reads no
+  defaults of its own.
+- That is all of it: a strategy the channel holds is one that serves now,
+  and the file comes with each grant.
+
+### `distribution.sync`
+
+The instance's active strategies, all of them, which replace whatever the
+channel held. Request `payload`:
+
+```json
+{
+  "strategies": [
+    { "strategy_id": "3b241101-e2bb-4255-8caf-4136c566a962", "params": { "path": "/updates/setup.exe" } },
+    { "strategy_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7", "params": { "path": "/tools/agent.zip", "save_as": "agent.zip" } }
+  ]
+}
+```
+
+Core sends one after the instance registers (a restart, a new session), when
+core starts, every 10 minutes, and after a call to the instance failed.
+
+### `distribution.update`
+
+What changed in the set: the strategies that came to serve, or whose params
+changed, each whole (`strategies`), and the ids of those that stopped
+(`removed`). Request `payload`:
+
+```json
+{
+  "strategies": [
+    { "strategy_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479", "params": { "path": "/updates/setup-beta.exe" } }
+  ],
+  "removed": ["7c9e6679-7425-40de-944b-e07fc1f90ae7"]
+}
+```
+
+Core sends one when the set changes:
+
+- **A strategy comes to serve**: it becomes `active` (made so, turned on,
+  given downloads, its end moved later or dropped), or comes to name the
+  instance while active. It is in `strategies`.
+- **Its params change** while it serves. It is in `strategies`, whole.
+- **It stops**: turned off, its last download taken, its end come (core
+  watches the ends), deleted, its file deleted, or come to name another
+  instance. Its id is in `removed`.
+
+Core says no more than that: never why a strategy came or went. What leaves
+the set as it was sends nothing: a download that leaves some, an end moved
+but still ahead, a file renamed.
+
+### Order, and a call that fails
+
+- **One call at a time to an instance**, the next once it answered: what
+  changes while a call is out goes in the next update, as it is by then. So
+  the calls come in the order core makes them, and the channel applies each
+  as it comes.
+- **Answer at once.** Store what came, and answer: core waits 10 seconds at
+  most. The broker drops a call the channel had not taken by then (its
+  expiration is the call's time), and one answered later has failed.
+- **A failed call** (an error reply, or none within 10 seconds) is followed
+  by a sync, 1 second later, then twice as long after each failure in a row,
+  up to 5 minutes. A sync every 10 minutes puts right whatever was missed
+  anyway, a call the channel finished too late included.
+- **Only a registered instance is called.** Core keeps nothing for an
+  instance that is down; it registers again, and a sync follows.
+
+Reply `payload`: `{}`. Errors: `validation_failed` for a payload the channel
+cannot read; any error reply counts as a failed call.
+
+## Asking for a file
+
+When the channel has someone to give a strategy's file to, it asks core:
+`distribution.fetch`, on `logos.core.rpc`, from the instance the strategy
+names (the envelope's `source.instance`). Request `payload`:
+
+```json
+{ "strategy_id": "3b241101-e2bb-4255-8caf-4136c566a962" }
+```
+
+Core grants it when the strategy names the asking instance, a registered
+channel that declares distribution, its file is there, and the strategy is
+`active`. It takes one download off then, in one write that holds only while
+the strategy is still active with a download left: two fetches never take
+the last download twice. Reply `payload`:
+
+```json
+{
+  "file": { "name": "setup.exe", "size": 1048576, "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "content_type": "application/vnd.microsoft.portable-executable" },
+  "url": "/api/channel/distribution/3b241101-e2bb-4255-8caf-4136c566a962/16fd2706-8baf-433b-82eb-8c7fada847da?expires=1795695000&sig=2c6e…",
+  "expires_at": "2026-11-26T12:10:00Z"
+}
+```
+
+- `file` is what the link serves: its name, its size in bytes, its SHA-256
+  (in lowercase hex) and its content type.
+- `url` is a link to the file: a path on core's address (the channels'
+  `LOGOS_CORE_BASE_URL`), signed for the file, good for 10 minutes
+  (`expires_at`). `GET` it as often as needed within that time: core serves
+  ranges, with the file's SHA-256 as its `ETag`; it answers 403 for a link
+  that is not core's or has expired, and 404 for a file deleted since.
+- **A grant is a download**, whether the channel follows the link once,
+  resumes it, or serves the file from a copy it keeps (`sha256` tells it
+  the copy is the file): core counts grants, not bytes.
+
+Errors:
+
+| Code | Meaning |
+|---|---|
+| `not_found` | The instance has no active strategy of that id: it never had one, or the strategy stopped (turned off, used up, ended, deleted with or without its file, now naming another instance). Core does not say which. |
+| `unknown_instance` | The asking instance is not registered. |
+| `validation_failed` | A malformed payload, or an instance that declares no distribution. |
+
+A refusal changes nothing in the channel's set: a strategy that stopped
+leaves it by core's update.
+
+## In channel-core
+
+channel-core's `pkg/distribution` is the channel's side:
+`distribution.New(schema, distribution.Options{CoreURL: …})` makes a
+`Distributor`, which `channel.Run` takes as `Config.Distribution`: it
+declares the schema, serves `distribution.sync` and `distribution.update`
+into the set it holds, and calls core through the session's `CoreClient`.
+
+- `Strategies()` and `Strategy(id)` are the strategies the instance serves
+  now, each its id and params, and `Synced()` whether core sent the whole
+  set since the channel started; `Options.OnChange` is told after every
+  sync and update.
+- `Fetch(ctx, id)` asks core and, granted, opens the link: a `Download`
+  whose `Body` streams the file and fails at its end when its size or
+  SHA-256 is not the file's. Core's refusal is a `*distribution.Refusal`
+  with its code.
+
+## Design notes
+
+**Core decides every download.** The downloads a strategy has left are kept
+in one place and taken off in one write that checks the strategy is still
+active: two instances, two requests at once or a resent call never hand out
+more than the operator allowed. The channel's set is for knowing what it
+serves; it never decides a download.
+
+**A channel knows a strategy by its id and params alone.** That is all it
+needs to serve one: the params say how, the id is what it asks core by, and
+the file comes with each grant. What decides a download (on or off, the
+end, the downloads left) stays with core, which decides it: the channel
+cannot act on it or hand it on, and its set changes when what it serves
+changes, not with each download. Core watches the ends, so the channel's
+clock plays no part. A strategy that does not serve is not in the set at
+all: to the channel, one turned off and one never made are the same.
+
+**A strategy names an instance, not a channel kind.** An instance is one
+deployment, with its own address and settings; a strategy served by one
+instance alone is served where the operator meant. An instance deployed
+again under another id is another instance, and its strategies are edited
+to name it.
+
+**Files by link, not over the broker.** A file can be gigabytes: like a
+build's files, it goes over HTTP from core, on a link only core signs, and
+the broker carries the decision alone.
+
+**Whole strategies, in order.** An update carries each strategy that
+changed whole, not what changed in it, so a channel never applies a change
+to a strategy it missed. Core makes one call at a time to an instance, so
+its calls need no revision to be applied in order; a call core gave up on
+is followed by a sync, and a sync every 10 minutes bounds what one the
+channel finished late costs.
+
+**No param reaches a minion, yet each is numbered.** Every field a channel
+declares has a number, for uses to come; a minion config carries none of
+these.

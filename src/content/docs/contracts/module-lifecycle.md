@@ -151,15 +151,26 @@ Request:
   given to reach this channel, by connection kind (`schema_version` `"2"`;
   core refuses any other). An invalid schema fails the registration with
   `validation_failed`; a registration without one clears the stored schema.
+  A channel without one carries no minions: core refuses its sync calls,
+  connection sockets and control link (one that [only distributes
+  files](../file-distribution/#declaring-it)).
 - `build` is optional, for factories: the
   [build schema](../minion-build/#the-build-schema), what the factory can build
   and which parameters each build takes. Only a module of type `factory` may
   send one. An invalid schema, or one from another type, fails the
   registration with `validation_failed`; a registration without one clears the
   stored schema.
-- Other top-level fields are type-specific declarations, like `connection` for
-  channels and `build` for factories. The Go SDK adds them with
-  `lifecycle.WithRegisterField` (channel-core and factory-core add those two);
+- `distribution` is optional, for channels that distribute files: the
+  [params of the strategies](../file-distribution/#declaring-it) they
+  distribute by. Only a module of type `channel` may send one. An invalid
+  one, or one from another type, fails the registration with
+  `validation_failed`; a registration without one clears the stored one,
+  and the instance no longer distributes. One registered starts the
+  instance's [`distribution.sync`](../file-distribution/#distributionsync).
+- Other top-level fields are type-specific declarations, like `connection`
+  and `distribution` for channels and `build` for factories. The Go SDK adds
+  them with `lifecycle.WithRegisterField` (channel-core adds the channels',
+  factory-core `build`);
   the SDK's own keys are reserved: `module_type`, `module_name`, `instance`,
   `version`, `rpc_queue`, `description`, `icon`, `icon_light`, `management` and
   `applied_revision`. The SDK sends `Identity.Icon` as `icon` and
@@ -210,7 +221,8 @@ Errors:
 
 - `validation_failed`: a malformed payload; a missing `module_type`,
   `module_name`, `instance` or `rpc_queue`; an invalid manifest, connection
-  schema or build schema; a build schema from a module that is not a factory.
+  schema, build schema or distribution; a build schema from a module that is
+  not a factory, a distribution from one that is not a channel.
 - `instance_blocked`: an operator blocked the instance.
 - `unsupported_version`: the request envelope's contract major version is one
   core does not serve — enforced at the transport layer for every RPC, not

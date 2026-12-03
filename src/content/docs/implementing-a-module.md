@@ -46,7 +46,9 @@ sequenceDiagram
    [manifest](../contracts/module-management/#the-manifest) if you are
    manageable. `instance` must be unique per running process; `module_name` is
    your fixed kind (`dns`, `smtp`, …). A channel also declares its
-   [connection schema](../contracts/minion-connection/) under `connection`, a
+   [connection schema](../contracts/minion-connection/) under `connection`
+   (and, when it distributes files, its
+   [distribution](../contracts/file-distribution/) under `distribution`), a
    factory its [build schema](../contracts/minion-build/#the-build-schema)
    under `build`.
 3. **Apply `config.management` from the reply** before serving. It is also
@@ -88,7 +90,7 @@ it. They are layered by module type:
 | SDK | For | Holds |
 |---|---|---|
 | `logos-golang-module-core` | every module type | The control plane: session, lifecycle, management, log tail, logging. |
-| `logos-golang-channel-core` (v3) | channels | `channel.Run` (the session as a channel, with the [connection schema](../contracts/minion-connection/)) and the data-plane clients: `syncclient` (the sync call), `connclient` (connection sockets) and `linkclient` (the control link, which the module starts itself). See [Writing a Channel](../guides/writing-a-channel/). |
+| `logos-golang-channel-core` (v3) | channels | `channel.Run` (the session as a channel, with the [connection schema](../contracts/minion-connection/), and a `distribution.Distributor` when it [distributes files](../contracts/file-distribution/)) and the data-plane clients: `syncclient` (the sync call), `connclient` (connection sockets) and `linkclient` (the control link, which the module starts itself). See [Writing a Channel](../guides/writing-a-channel/). |
 | `logos-golang-factory-core` | factories | `factory.Run` (the session as a factory, declaring the [build schema](../contracts/minion-build/) and serving its builds), the `Builder` and `Job` a factory builds with, and `factorytest` to run a builder in its tests. It adds a [builds section](../contracts/minion-build/#managing-a-factory) to the factory's management. See [Writing a Factory](../guides/writing-a-factory/). |
 
 The module-core packages:

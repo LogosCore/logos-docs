@@ -276,7 +276,8 @@ func fatal(msg string, args ...any) {
   it runs `protocol.ValidateConnectionSchema` on the schema before it
   connects.
 - **`linkclient.Run`** keeps the link open until its context ends. Core
-  refuses the link (403) until the instance is registered; the client
+  refuses the link (403) until the instance is registered, with a
+  connection schema; the client
   logs that at debug and tries again, from 1 second doubling to 30. It
   returns an error only for options it cannot use: no `Handler`, or a base
   URL that is not `http(s)://host[:port]`.
@@ -749,6 +750,81 @@ Then, in core:
   the channel's target fields for one deployment. Core then calls it or
   opens it ([Targets and sessions](../../contracts/channel-core-connections/#bind-call-minions-targets-and-sessions)).
 
+## Distributing files
+
+A channel may also hand out the files operators keep in an operation, by
+their distribution strategies ([File
+Distribution](../../contracts/file-distribution/)): what it serves them
+over and how is its own, and its README says so. In Go, a
+`distribution.Distributor` declares the params a strategy takes, holds the
+strategies the instance serves (core sends the active ones alone, each its
+id and params), and asks core for a file:
+
+```go
+import (
+	"github.com/logoscore/logos-golang-channel-core/v3/pkg/distribution"
+	"github.com/logoscore/logos-golang-protocol/protocol"
+)
+
+dist, err := distribution.New(protocol.DistributionSchema{
+	Fields: []protocol.FieldSpec{
+		{Key: "path", Num: 1, Type: protocol.FieldString, Format: protocol.FormatPath, Label: "Path",
+			Description: "Where the file is served, e.g. /updates/setup.exe.", Required: true, Pattern: "^/"},
+	},
+	Summary: []string{"path"},
+}, distribution.Options{CoreURL: cfg.CoreBaseURL})
+if err != nil {
+	log.Fatalf("distribution: %v", err) // a schema that does not validate
+}
+// channel.Run declares it, serves distribution.sync and distribution.update
+// into it, and lets it call core.
+err = channel.Run(regCtx, channel.Config{Config: mc, Connection: &schema, Distribution: dist})
+```
+
+A channel that only distributes leaves `Connection` out
+(`channel.Config{Config: mc, Distribution: dist}`): it carries no minions,
+and core refuses it the sync call, connection sockets and the control link
+([File Distribution](../../contracts/file-distribution/#declaring-it)).
+
+Then, wherever someone asks for a file, the channel finds the strategy by
+its params, asks core, and streams what comes:
+
+```go
+func (r *relay) serveFile(w http.ResponseWriter, req *http.Request) bool {
+	for _, s := range r.dist.Strategies() {
+		if s.Params["path"] != req.URL.Path {
+			continue
+		}
+		dl, err := r.dist.Fetch(req.Context(), s.StrategyID)
+		if err != nil {
+			return false // refused (a *distribution.Refusal), or core unreachable: serve nothing
+		}
+		defer dl.Body.Close()
+		w.Header().Set("Content-Type", dl.Grant.File.ContentType)
+		w.Header().Set("Content-Length", strconv.FormatInt(dl.Grant.File.Size, 10))
+		_, _ = io.Copy(w, dl.Body) // fails at its end when it is not the file
+		return true
+	}
+	return false
+}
+```
+
+- **Core decides each download**: the set holds the strategies that serve
+  now, and `Fetch` is granted only while one still does, taking one of its
+  downloads. A refusal changes nothing in the set: core's update takes out
+  a strategy that stopped.
+- **The set is core's**: a sync replaces it, an update adds, replaces and
+  removes strategies. `Options.OnChange` hears each, for a channel that
+  keeps its own index of the params (routes by path); keep it quick, as
+  core waits for the call.
+- **Params arrive resolved**: the values over the defaults the channel
+  declared. A param a channel cannot use (a path two strategies share) is
+  the channel's to report, in its log or its status values: core does not
+  read params.
+- **In tests**: call `Handlers()` with a sync's payload to fill the set,
+  and attach a `lifecycle.CoreClient` over a fake publisher to answer
+  `distribution.fetch` (channel-core's own tests do both).
+
 ## Testing
 
 There is no test kit for channels (no `channeltest` package): a channel
@@ -831,7 +907,8 @@ networks:
 | `channel: invalid connection schema: …` at start, and the process exits | The schema fails `protocol.ValidateConnectionSchema`: the message names the kind and the field. |
 | No instance on the Modules page | The channel has not registered: RabbitMQ is unreachable or refuses its credentials. module-core logs each failure at warn and tries again, from 1 second doubling to 30. |
 | The sync call answers 403, `channel not registered` | The instance is not registered yet, or is deregistered, dead or blocked. |
-| The link stays down, with nothing at info | Core refuses the link (403) until the instance is registered as a channel; `linkclient` logs that at debug, and tries again. |
+| The sync call, a socket or the link answers 403, `channel carries no minions: …` | The channel registered without a connection schema (`channel.Config.Connection` left out): core takes no minion traffic from it, as from one that only [distributes files](../../contracts/file-distribution/#declaring-it). |
+| The link stays down, with nothing at info | Core refuses the link (403) until the instance is registered as a channel with a connection schema; `linkclient` logs that at debug, and tries again. |
 | 503, `registry unavailable` | Core cannot read its module registry, and refuses everything until it can. |
 | A socket's handshake gets 400 | A header is missing, the kind is neither `reverse-persistent` nor `bind-persistent`, or a `bind-persistent` socket names no open. |
 | A socket's handshake gets 409 | It names an open core no longer waits for, or one another socket took. |

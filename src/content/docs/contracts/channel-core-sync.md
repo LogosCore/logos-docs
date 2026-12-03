@@ -54,12 +54,16 @@ In this order, so core reads no body for a request it will refuse:
 1. **Headers.** `Content-Type` → **415**; a missing or malformed header →
    **400**. Both ids must be lowercase UUIDs. An invalid `traceparent` is
    ignored, and so is a `Logos-Peer-Address` that is not an IP address.
-2. **Registration gate.** `Logos-Channel-Instance` must be an instance in
-   status `registered`, via the [Module Lifecycle](../module-lifecycle/)
-   contract, of any module type. An unknown, deregistered, dead or blocked
-   instance → **403**. Registry unavailable → **503** (fails closed). Core
-   caches a positive answer for one heartbeat interval, and drops it at once
-   when the instance deregisters, is declared dead, blocked or deleted.
+2. **Registration gate.** `Logos-Channel-Instance` must be a channel
+   instance in status `registered`, via the [Module
+   Lifecycle](../module-lifecycle/) contract, that declared a [minion
+   connection schema](../minion-connection/): one that carries minions. An
+   unknown, deregistered, dead or blocked instance → **403**, and so is a
+   channel that declared none (one that only [distributes
+   files](../file-distribution/#declaring-it)) or another module type.
+   Registry unavailable → **503** (fails closed). Core caches a positive
+   answer for one heartbeat interval, and drops it at once when the instance
+   registers again, deregisters, is declared dead, blocked or deleted.
 3. **Size.** A `Content-Length` over the limit → **413** before the body is
    read; a body without one is cut off at the limit, also **413**. A body
    that does not read, or an empty one → **400**.
@@ -96,7 +100,7 @@ Logos-Build-Id: 550e8400-…
 | **200** | The body is core's reply: ciphertext for the minion. |
 | **204** | Core has nothing for the minion. |
 | **400** | A header missing or malformed, a body that does not read, or an empty body. |
-| **403** | `Logos-Channel-Instance` is not a registered instance: unknown, deregistered, dead or blocked. |
+| **403** | `Logos-Channel-Instance` is not a registered channel that carries minions: unknown, deregistered, dead or blocked, or one that declared no minion connection schema. |
 | **409** | A replay: core saw the minion's message before and no longer keeps its reply. |
 | **413** | The body is over the size limit. |
 | **415** | The body is not `application/octet-stream`. |

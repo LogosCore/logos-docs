@@ -121,7 +121,8 @@ MongoDB resolves the database engine decision listed as pending in the
     core gave in the last 10 minutes
     ([Freshness and replay](../contracts/minion-messages/wire-format/#freshness-and-replay));
   - the chunks of a file a minion streams, on their way to the downloader;
-  - the sync registration gate's cache of registered instances.
+  - the data plane's registration gate: each registered instance's module
+    name, and whether it carries minions.
 - **Connections**: Core Server only.
 
 ## SeaweedFS — Blob Storage
@@ -154,7 +155,9 @@ MongoDB resolves the database engine decision listed as pending in the
 - **Connections**: Core Server alone reads and writes. A factory never
   reaches it: a build's files and its artifact go through core, which
   streams them from and into `logos-builds` (the links each `factory.build`
-  carries: [Minion Build](../contracts/minion-build/#build-files)). Core
+  carries: [Minion Build](../contracts/minion-build/#build-files)). Nor does
+  a channel: the operation file a fetch is granted comes from core, on the
+  link the grant carries ([File Distribution](../contracts/file-distribution/#asking-for-a-file)). Core
   then reads the artifact back to check its size and SHA-256.
 
 ## nginx — Core's front
@@ -169,7 +172,8 @@ MongoDB resolves the database engine decision listed as pending in the
     (`/api/channel/connection`), a factory's factory link
     (`/api/factory/link`);
   - task files, operation files and minion streams, unbuffered and
-    without nginx's body limit;
+    without nginx's body limit, and the files of the fetches core grants
+    channels (`/api/channel/distribution/`), unbuffered;
   - `/` → the web app.
 - **The image**: `ghcr.io/logoscore/logos-nginx`, built from
   `logos-core/deploy/nginx` and published with every change there (tags
@@ -400,7 +404,7 @@ traces in SeaweedFS, Grafana) and is planned. None of it runs.
 | Core Server | RabbitMQ | AMQP | Lifecycle, management, log tail, builds, lifecycle events |
 | Channel Modules | RabbitMQ | AMQP | Lifecycle RPC, serving management and the log tail, log batches |
 | Factory Modules | RabbitMQ | AMQP | The same, and builds |
-| Channel Modules | Core Server (or its front) | HTTP(S) | Minion sync (`POST /api/channel/sync`); WebSockets: the control link, connection sockets |
+| Channel Modules | Core Server (or its front) | HTTP(S) | Minion sync (`POST /api/channel/sync`); WebSockets: the control link, connection sockets; distributed files (`/api/channel/distribution/`) |
 | Factory Modules | Core Server (or its front) | HTTP(S) | WebSocket: the factory link, for a factory that translates its minions' codec |
 | Core Server | MongoDB | MongoDB wire protocol | Persistence |
 | hocuspocus | MongoDB | MongoDB wire protocol | Wiki documents |

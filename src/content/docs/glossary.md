@@ -15,7 +15,8 @@ mean more than one thing in Logos; their entries say which is which.
   instance id unique across all modules. [Module Types](../module-types/),
   [Module Lifecycle](../contracts/module-lifecycle/).
 - **Channel**: A module that carries minions' traffic between minions and core over a
-  transport (HTTP, TCP, SSH), without reading it.
+  transport (HTTP, TCP, SSH), without reading it; or one that only
+  distributes files, declaring no connection schema.
   [Module Types](../module-types/#1-channel-modules).
 - **Channel kind**: A channel module by name (its `module_name`): all its
   instances. A build names the channel kinds its minion speaks. Not to be
@@ -28,6 +29,13 @@ mean more than one thing in Logos; their entries say which is which.
   the minion itself. [Minion Messages](../contracts/minion-messages/).
 - **Operator**: A person working in core's web app or APIs, with a role in each operation
   (viewer, operator or admin).
+- **Distribution strategy**: A way a file operators keep in an operation
+  is handed out: by the channel instance it names, with that channel's
+  params, while it is on, before its end and with downloads left. Core
+  decides each download. [File Distribution](../contracts/file-distribution/).
+- **Distributor**: A channel instance that declared distribution at its
+  registration: core tells it which strategies naming it are active, by
+  their ids and params, and grants its fetches of their files. [File Distribution](../contracts/file-distribution/#declaring-it).
 - **Operation**: (1) A shared workspace in core: its members and their roles, and its
   endpoints, builds, minions and sessions. (2) On the control plane, the name
   of an RPC (`module.register`, `factory.build`):

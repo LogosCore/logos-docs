@@ -57,7 +57,8 @@ renamed). The groups:
 - **Contracts**: `contracts/overview` (how modules reach core, and the
   contracts table with each one's status), then the module plumbing (AMQP
   envelope and routing, lifecycle, management, logs), the channel contracts
-  (minion connection schema, HTTP sync, connections, agentless channels),
+  (minion connection schema, HTTP sync, connections, agentless channels,
+  file distribution),
   the factory contracts (minion build, task outsourcing, factory commands
   and credentials), and the minion's protocol (`contracts/minion-messages/*`,
   with task results and actions, the file browser and the VPN front). A
@@ -107,7 +108,8 @@ The site's Contributing → Writing the Docs page is the reference; in short:
   "Mechanics by connection kind" table, the wire format's Registry, and the
   protocol's tests that copy the docs' JSON examples verbatim (in
   `logos-golang-protocol`: the build schema, build request and action
-  conditions examples, Task Outsourcing's and Factory Commands').
+  conditions examples, Task Outsourcing's, Factory Commands' and File
+  Distribution's).
 - **Links**: relative directory URLs (`../architecture/`,
   `../contracts/minion-build/#targets`), never `.md`.
 - **Asides**: Starlight's (`:::note`, `:::tip`, `:::caution`, `:::danger`),
@@ -127,7 +129,9 @@ Each has a page with the detail; check it there, and in the code, before
 writing about it.
 
 - **Two module types**: channels carry minion traffic over a transport and
-  stay plaintext-blind; factories build minions. Modules talk only to core.
+  stay plaintext-blind (one may instead only distribute files: with no
+  connection schema it carries no minions, and core refuses it the data
+  plane); factories build minions. Modules talk only to core.
 - **Connection kinds** (`reverse-call`, `reverse-persistent`, `bind-call`,
   `bind-persistent`) and the **three paths** to core (the sync call, a
   connection socket per minion connection, the control link): Connections.

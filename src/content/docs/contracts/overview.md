@@ -20,6 +20,7 @@ module against them, start with the guides:
 | **The factory link** | a WebSocket per factory instance that translates a codec (`/api/factory/link`) | messages to translate, and keys | [Codecs](../minion-messages/codecs/) |
 | **The control plane** | RabbitMQ (AMQP) | lifecycle, management, the live log tail, builds, events | [AMQP Envelope](../amqp-envelope/), [Routing](../amqp-conventions/) |
 | **Build files** | HTTP, links core hands each build | a build's files to its factory, its artifact to core | [Minion Build](../minion-build/#build-files) |
+| **Distributed files** | HTTP, the link core hands a channel's granted fetch | an operation file to the channel instance that distributes it | [File Distribution](../file-distribution/#asking-for-a-file) |
 
 - The first three are the **data plane**. They carry a minion's sealed frames
   and the id each was sent under; a channel never opens them. The one
@@ -48,6 +49,8 @@ servers depending on the operation:
 | Factory commands ([Factory Commands](../factory-commands/)) | core → factory | **factory** (its `rpc_queue`) | `factory.command`, `factory.command.cancel` |
 | Build reports | factory → core | **core** (`logos.core.rpc`) | `factory.build.progress`, `factory.build.log`, `factory.build.result` |
 | Factory command reports | factory → core | **core** (`logos.core.rpc`) | `factory.command.output`, `factory.command.result` |
+| File distribution ([File Distribution](../file-distribution/)) | core → channel | **channel** (its `rpc_queue`) | `distribution.sync`, `distribution.update` |
+| File fetches | channel → core | **core** (`logos.core.rpc`) | `distribution.fetch` |
 | Lifecycle events | core → any subscriber | — (pub/sub on `logos.events`) | `module.registered`, `.deregistered`, `.declared_dead`, `.blocked`, `.unblocked`, `.deleted` |
 
 Registration bootstraps everything else: core cannot issue a management RPC to a
@@ -61,8 +64,8 @@ graph LR
     FA[Factory module]
 
     CH -- "sync call, control link, connection sockets" --> CS
-    CH -- "AMQP: register, heartbeat, log batches" --> CS
-    CS -- "AMQP RPC: management, log tail" --> CH
+    CH -- "AMQP: register, heartbeat, log batches, file fetches" --> CS
+    CS -- "AMQP RPC: management, log tail, file distribution" --> CH
     FA -- "AMQP: register, heartbeat, build progress and result" --> CS
     CS -- "AMQP RPC: factory.build, cancel, management, log tail" --> FA
     FA -- "HTTP: build files, artifact. Factory link: codecs" --> CS
@@ -108,6 +111,7 @@ Every contract in this section follows the same baseline:
 | [Minion Connection Schema](../minion-connection/) | What a minion is given to reach a channel, per connection kind | Channel → Core | Built |
 | [Connections](../channel-core-connections/) | The connection kinds, the control link, connection sockets, targets, failover | Channel ↔ Core | Built |
 | [Agentless Channels](../agentless-channels/) | `bind` kinds whose channel acts as the minion | Channel ↔ Core | Built |
+| [File Distribution](../file-distribution/) | Channels that hand out the files operators keep in an operation, by the files' distribution strategies: the params a channel declares, what core tells it, the files it asks for | Channel ↔ Core | Built; no channel declares it yet |
 | [Minion Build](../minion-build/) | Build schemas, builds, the minion config, minion error codes | Core ↔ Factory | Built; `structured` params a draft |
 | [Task Outsourcing](../task-outsourcing/) | Composite commands: their factory's code runs the session's other commands as subtasks, before and after the command's own op | Core ↔ Factory | Built |
 | [Factory Commands](../factory-commands/) | Commands a factory runs itself, never a minion, in every session of its builds | Core ↔ Factory | Built |
