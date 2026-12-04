@@ -28,7 +28,7 @@ and kind:
 | `MINION_FILE_BUCKET` (`minion-files`) | The files minions send, and the files operators upload for tasks | Task uploads, Screenshots, Downloads (a minion's file, or a stream core kept as it passed) |
 | `DESKTOP_RECORDING_BUCKET` (`desktop-recordings`) | The desktops' and the terminals' recordings: a video once converted, else its parts; none of those a cleanup took | Desktops, Terminals |
 | `BUILD_BUCKET` (`logos-builds`) | The files uploaded for builds, and their artifacts until deleted | Build files, Artifacts |
-| `OPERATION_FILE_BUCKET` (`operation-files`) | The files operators keep in an operation, in groups, on its Files page | Files |
+| `OPERATION_FILE_BUCKET` (`operation-files`) | The files operators keep in an operation, in groups, on its Distributions page | Files |
 | `WIKI_IMAGE_BUCKET` (`wiki-images`) | The wiki's images not deleted | Images |
 | `WIKI_FILE_BUCKET` (`wiki-files`) | The wiki's other attachments not deleted | Files |
 | `SKILL_BUCKET` (`skills`) | Every version of every skill, no operation's | Skill versions |

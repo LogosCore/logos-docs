@@ -3,7 +3,7 @@ title: "File Distribution"
 ---
 
 A channel can **distribute files**: hand out the files operators keep in an
-operation (its Files page) to whoever the channel serves, by the
+operation (its Distributions page) to whoever the channel serves, by the
 **distribution strategies** of their group. A strategy holds one or more of
 the group's files, says how core picks the file of each download (its
 **rolling**), how many downloads it has left, whether it is on, and until
