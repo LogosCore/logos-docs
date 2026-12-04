@@ -107,6 +107,8 @@ most. Each strategy:
   sent as it is.
 - **has its downloads, on or off, and its end**: `available_downloads` (0 or
   more, of all its files), `active`, and `active_until` (none: no end).
+- **may have rules**: what the recipient of a fetch must be for core to
+  grant it ([Rules](#rules)). None: anyone the channel asks for.
 
 A strategy's state, at a time, is the first of these that holds:
 
@@ -116,6 +118,37 @@ A strategy's state, at a time, is the first of these that holds:
 | `expired` | `active_until` is set and the time is not before it. |
 | `used_up` | `available_downloads` is 0, or it is `sequential` and each of its files had its share. |
 | `active` | Otherwise: it serves. |
+
+### Rules
+
+A strategy's rules, 32 at most, look at the recipient a fetch carries
+([Asking for a file](#asking-for-a-file)): each names a field, an operator
+and a value, and the strategy says whether every rule must hold (`all`) or
+one is enough (`any`).
+
+- **The field** is `address`, the recipient's IP address, or a path into
+  its `details`, nested keys joined by `.` as the records write them
+  (`headers.user-agent`), case aside. A field of several values (a list)
+  holds when one of them does.
+- **The operators**:
+
+  | Operator | Holds when the field |
+  |---|---|
+  | `equals`, `contains`, `starts_with`, `ends_with` | is, holds, starts or ends with the value, case aside |
+  | `matches` | matches the value, an RE2 regular expression |
+  | `present` | is there (no value) |
+  | `in_network` | is an IP address in one of the value's networks: CIDRs or addresses, by commas or spaces (`10.0.0.0/8, 2001:db8::/32`); an IPv4 address mapped into IPv6 is the IPv4 one |
+
+  Each has a `not_` form (`missing` for `present`) that holds when it does
+  not. A field that is missing meets no operator but the `not_` ones.
+- **Checked when saved**: a path, a value where the operator takes one, a
+  regular expression that compiles, networks that parse.
+
+Core checks them on each fetch, after the strategy's state and before
+picking its file: a recipient that does not meet them is refused like any
+other refusal (`not_found`), no download taken, and the record says which
+rule did not hold. The channel never sees a strategy's rules: it says who
+asked, as it does for any fetch, and core decides.
 
 Only an `active` strategy with a file there reaches the channel: core
 tells the instance about it ([What core tells the
@@ -255,8 +288,8 @@ names (the envelope's `source.instance`). Request `payload`:
     channel-core's `Fetch` cuts a recipient down to these limits.
 
 Core grants it when the strategy names the asking instance, a registered
-channel that declares distribution, the strategy is `active`, and its
-rolling has a file there to give. It picks the file and takes one download
+channel that declares distribution, the strategy is `active`, the recipient
+meets its [rules](#rules), and its rolling has a file there to give. It picks the file and takes one download
 off then, in one write that holds only while the strategy is still active
 with a download left and has not changed since the file was picked (a
 fetch that loses that race picks again): two fetches never take the last
@@ -286,7 +319,7 @@ Errors:
 
 | Code | Meaning |
 |---|---|
-| `not_found` | The instance has no active strategy of that id: it never had one, or the strategy stopped (turned off, used up, ended, deleted, left with no file there, now naming another instance). Core does not say which. |
+| `not_found` | The instance has no active strategy of that id for this recipient: it never had one, the strategy stopped (turned off, used up, ended, deleted, left with no file there, now naming another instance), or the recipient does not meet its rules. Core does not say which. |
 | `unknown_instance` | The asking instance is not registered. |
 | `validation_failed` | A malformed payload, or an instance that declares no distribution. |
 
@@ -310,6 +343,7 @@ record's text and its fields as `path=value` (`headers.user-agent=curl`).
 | Refused, turned off | The strategy is off. |
 | Refused, ended | The strategy is past its end. |
 | Refused, used up | It has no downloads left, or its sequence gave each file its share. |
+| Refused, rules not met | The recipient does not meet the strategy's rules; the record names the rule that did not hold (or, for `any`, that none did). |
 | Refused, another channel | The strategy names another instance. |
 | Refused, no files | None of its files is there: deleted, being deleted, or moved out of its group. |
 | Refused, channel not registered | The asking instance is not registered. |
@@ -369,6 +403,15 @@ serves them (a path). Which file each download gets is decided with the
 download, in the same write, from counts only core keeps: a channel could
 not roll files fairly across its instances or its restarts, and needs to
 know nothing of them to serve one. Each grant carries the file it gives.
+
+**Rules are core's, on what the channel says.** A channel already tells
+core who each fetch is for, in its own structure; rules read that
+structure, so they need nothing of the channel and work alike for any.
+Kept with the strategy and checked with the download, they never reach the
+channel, which serves a strategy without knowing whom it is for. A
+recipient refused by one strategy is refused as by any other: a channel
+that tries another strategy at the same place on `not_found` serves
+everyone else something else.
 
 **A strategy names an instance, not a channel kind.** An instance is one
 deployment, with its own address and settings; a strategy served by one
