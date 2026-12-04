@@ -814,7 +814,9 @@ func (r *relay) serveFile(w http.ResponseWriter, req *http.Request) bool {
 
 - **Core decides each download**: the set holds the strategies that serve
   now, and `Fetch` is granted only while one still does, taking one of its
-  downloads. A refusal changes nothing in the set: core's update takes out
+  downloads. A strategy may hold several files, and core picks the one each
+  grant gives: take the name, size and type from `dl.Grant.File`, never
+  from the strategy. A refusal changes nothing in the set: core's update takes out
   a strategy that stopped.
 - **The set is core's**: a sync replaces it, an update adds, replaces and
   removes strategies. `Options.OnChange` hears each, for a channel that
@@ -826,7 +828,7 @@ func (r *relay) serveFile(w http.ResponseWriter, req *http.Request) bool {
   request's log line; module-core's `logstream.Attrs` builds them from
   `slog` attributes, as the live log tail does).
   Core records every fetch with it, granted or refused, for operators to
-  read on the file's group page; it decides nothing by it.
+  read on the group page; it decides nothing by it.
 - **Params arrive resolved**: the values over the defaults the channel
   declared. A param a channel cannot use (a path two strategies share) is
   the channel's to report, in its log or its status values: core does not

@@ -3,15 +3,17 @@ title: "File Distribution"
 ---
 
 A channel can **distribute files**: hand out the files operators keep in an
-operation (its Files page) to whoever the channel serves, by the file's
-**distribution strategies**. A strategy says how many downloads the file has
-left, whether it is on, and until when; one that a channel distributes by
-also names that channel's instance and carries the channel's own params for
-it (where the file is served, under which name). The channel declares the
-params it takes; core keeps the strategies, tells the channel which of them
-it serves now, each by its id and params alone, and decides each download
-the channel asks for, recording each one: who it was for, and whether it
-was granted.
+operation (its Files page) to whoever the channel serves, by the
+**distribution strategies** of their group. A strategy holds one or more of
+the group's files, says how core picks the file of each download (its
+**rolling**), how many downloads it has left, whether it is on, and until
+when; it names the channel instance that distributes by it and carries
+that channel's own params for it (where the files are served, under which
+name). The channel declares the params it takes; core keeps the
+strategies, tells the channel which of them it serves now, each by its id
+and params alone, and decides each download the channel asks for, picking
+its file and recording each one: who it was for, and whether it was
+granted. The channel never knows how many files are behind a strategy.
 
 ```mermaid
 sequenceDiagram
@@ -21,12 +23,12 @@ sequenceDiagram
     participant X as Who the channel serves
     CH->>C: module.register, declaring distribution and its params
     C->>CH: distribution.sync: the instance's active strategies, ids and params
-    O->>C: a strategy for a file: the instance, its params, 5 downloads
+    O->>C: a strategy of two files in turn: the instance, its params, 5 downloads
     C->>CH: distribution.update: the new strategy's id and params
-    X->>CH: asks for the file, the channel's own way
+    X->>CH: asks for a file, the channel's own way
     CH->>C: distribution.fetch: the strategy's id, who it is for
-    Note over C: active: one download taken off, 4 left, the grant recorded
-    C-->>CH: a link to the file
+    Note over C: active: the first file picked, one download taken off, 4 left, the grant recorded
+    C-->>CH: the file picked, and a link to it
     CH->>C: GET the link
     C-->>CH: the file's bytes
     CH-->>X: the file
@@ -34,7 +36,7 @@ sequenceDiagram
     C->>CH: distribution.update: the strategy's id, removed
 ```
 
-How the file reaches whoever asks for it (a path, a message, a share) is the
+How a file reaches whoever asks for it (a path, a message, a share) is the
 channel's own: its params say what the channel needs to know for each
 strategy, and its README says how it serves them.
 
@@ -77,19 +79,34 @@ A channel declares the params of its strategies at
 
 ## Strategies
 
-An operator gives a file its distribution strategies in the app. Each
-strategy:
+An operator gives a group its distribution strategies in the app, 100 at
+most. Each strategy:
+
+- **holds some of the group's files**, one to 1000, in an order: core picks
+  the file of each download among them. A file deleted, or moved to
+  another group, leaves the strategies that held it; a strategy left with
+  none stays, serves nothing and shows why, until it is given files again.
+  Strategies go with their group and their operation.
+- **has a rolling**: how core picks the file of each download, among its
+  files that are there:
+
+  | Rolling | The file a download gets |
+  |---|---|
+  | `in_turn` | The next in the strategy's order, the first again after the last. |
+  | `random` | Any of them, each as likely. |
+  | `least_downloaded` | The one the strategy granted least, the first of those in its order. |
+  | `sequential` | The first in its order not yet granted `per_file` times: each file a share of downloads before the next. |
 
 - **names one channel instance** (`http-1`), a channel that declares
   distribution, running or not: only that instance is told about it and may
-  fetch its file. An instance deployed again under another id is another
+  fetch its files. An instance deployed again under another id is another
   channel: its strategies are edited to name it.
 - **holds the instance's params**, checked against its declaration when the
   strategy is saved, and again whenever it is read: a strategy whose params
   no longer fit (the channel declared others since) shows why, and is still
   sent as it is.
 - **has its downloads, on or off, and its end**: `available_downloads` (0 or
-  more), `active`, and `active_until` (none: no end).
+  more, of all its files), `active`, and `active_until` (none: no end).
 
 A strategy's state, at a time, is the first of these that holds:
 
@@ -97,14 +114,15 @@ A strategy's state, at a time, is the first of these that holds:
 |---|---|
 | `inactive` | `active` is false: an operator turned it off. |
 | `expired` | `active_until` is set and the time is not before it. |
-| `used_up` | `available_downloads` is 0. |
+| `used_up` | `available_downloads` is 0, or it is `sequential` and each of its files had its share. |
 | `active` | Otherwise: it serves. |
 
-Only an `active` strategy reaches the channel: core tells the instance about
-it ([What core tells the channel](#what-core-tells-the-channel)) and grants
-its fetches, each taking one download off ([Asking for a
-file](#asking-for-a-file)). The channel never learns of the others, nor of
-any strategy's state, downloads or end: those are for operators, in the app.
+Only an `active` strategy with a file there reaches the channel: core
+tells the instance about it ([What core tells the
+channel](#what-core-tells-the-channel)) and grants its fetches, each taking
+one download off ([Asking for a file](#asking-for-a-file)). The channel
+never learns of the others, nor of any strategy's state, files, rolling,
+downloads or end: those are for operators, in the app.
 
 ## What core tells the channel
 
@@ -127,12 +145,12 @@ as it calls modules for [management](../module-management/):
 }
 ```
 
-- `strategy_id` is what the channel asks core for the file by.
+- `strategy_id` is what the channel asks core for a file by.
 - `params` are the strategy's values over the defaults the instance
   declared, for the params that apply (`when`): the channel reads no
   defaults of its own.
 - That is all of it: a strategy the channel holds is one that serves now,
-  and the file comes with each grant.
+  and the file core picked comes with each grant.
 
 ### `distribution.sync`
 
@@ -172,13 +190,15 @@ Core sends one when the set changes:
   given downloads, its end moved later or dropped), or comes to name the
   instance while active. It is in `strategies`.
 - **Its params change** while it serves. It is in `strategies`, whole.
-- **It stops**: turned off, its last download taken, its end come (core
-  watches the ends), deleted, its file deleted, or come to name another
-  instance. Its id is in `removed`.
+- **It stops**: turned off, its last download taken (or a sequence's last
+  share), its end come (core watches the ends), deleted, left with no file
+  there (its last deleted or moved out), or come to name another instance.
+  Its id is in `removed`.
 
 Core says no more than that: never why a strategy came or went. What leaves
 the set as it was sends nothing: a download that leaves some, an end moved
-but still ahead, a file renamed.
+but still ahead, a file renamed, a file added to a strategy or taken out of
+one while it still has one.
 
 ### Order, and a call that fails
 
@@ -201,7 +221,8 @@ cannot read; any error reply counts as a failed call.
 
 ## Asking for a file
 
-When the channel has someone to give a strategy's file to, it asks core:
+When the channel has someone to give a strategy's file to, it asks core for
+one:
 `distribution.fetch`, on `logos.core.rpc`, from the instance the strategy
 names (the envelope's `source.instance`). Request `payload`:
 
@@ -219,7 +240,7 @@ names (the envelope's `source.instance`). Request `payload`:
 }
 ```
 
-- `strategy_id` is the strategy whose file the channel asks for.
+- `strategy_id` is the strategy the channel asks a file of.
 - `recipient` is who the file is for, as far as the channel knows: none
   when it knows nothing. Core keeps it with the fetch's record and never
   acts on it.
@@ -234,10 +255,12 @@ names (the envelope's `source.instance`). Request `payload`:
     channel-core's `Fetch` cuts a recipient down to these limits.
 
 Core grants it when the strategy names the asking instance, a registered
-channel that declares distribution, its file is there, and the strategy is
-`active`. It takes one download off then, in one write that holds only while
-the strategy is still active with a download left: two fetches never take
-the last download twice. Reply `payload`:
+channel that declares distribution, the strategy is `active`, and its
+rolling has a file there to give. It picks the file and takes one download
+off then, in one write that holds only while the strategy is still active
+with a download left and has not changed since the file was picked (a
+fetch that loses that race picks again): two fetches never take the last
+download twice, nor one share twice. Reply `payload`:
 
 ```json
 {
@@ -247,8 +270,9 @@ the last download twice. Reply `payload`:
 }
 ```
 
-- `file` is what the link serves: its name, its size in bytes, its SHA-256
-  (in lowercase hex) and its content type.
+- `file` is the file core picked, what the link serves: its name, its size
+  in bytes, its SHA-256 (in lowercase hex) and its content type. Fetches of
+  one strategy may each get another file.
 - `url` is a link to the file: a path on core's address (the channels'
   `LOGOS_CORE_BASE_URL`), signed for the file, good for 10 minutes
   (`expires_at`). `GET` it as often as needed within that time: core serves
@@ -262,7 +286,7 @@ Errors:
 
 | Code | Meaning |
 |---|---|
-| `not_found` | The instance has no active strategy of that id: it never had one, or the strategy stopped (turned off, used up, ended, deleted with or without its file, now naming another instance). Core does not say which. |
+| `not_found` | The instance has no active strategy of that id: it never had one, or the strategy stopped (turned off, used up, ended, deleted, left with no file there, now naming another instance). Core does not say which. |
 | `unknown_instance` | The asking instance is not registered. |
 | `validation_failed` | A malformed payload, or an instance that declares no distribution. |
 
@@ -272,9 +296,10 @@ leaves it by core's update.
 ### What core records
 
 Core keeps a record of every fetch of a strategy it has, granted or refused,
-with the file's group: the group's page lists them, newest first. Each says
-when, the file (its name then), the strategy, the asking instance (and its
-kind), the recipient, and the outcome. The page shows the details as the
+with the strategy's group: the group's page lists them, newest first. Each
+says when, the file a grant gave (its name then; a refusal names none), the
+strategy, the asking instance (and its kind), the recipient, and the
+outcome. The page shows the details as the
 Logs tab shows a log line's attrs: any field can be highlighted in every
 row of the channel's kind, and the search matches each word against the
 record's text and its fields as `path=value` (`headers.user-agent=curl`).
@@ -284,18 +309,18 @@ record's text and its fields as `path=value` (`headers.user-agent=curl`).
 | Granted | A download taken off; the record says how many were left after it. |
 | Refused, turned off | The strategy is off. |
 | Refused, ended | The strategy is past its end. |
-| Refused, used up | It has no downloads left. |
+| Refused, used up | It has no downloads left, or its sequence gave each file its share. |
 | Refused, another channel | The strategy names another instance. |
-| Refused, file deleted | Its file is deleted, or being deleted. |
+| Refused, no files | None of its files is there: deleted, being deleted, or moved out of its group. |
 | Refused, channel not registered | The asking instance is not registered. |
 | Refused, no distribution | The asking instance declares no distribution. |
 
 The channel is still told only `not_found`, `unknown_instance` or
 `validation_failed`: the reason is the operators'. A fetch of a strategy
-core does not have (never made, or deleted) has no file to belong to and is
-not recorded. A record follows its file to another group, and goes with
-the group or the operation; a file deleted from the group leaves its
-records there.
+core does not have (never made, or deleted) has no group to belong to and
+is not recorded. A grant's record follows its file to another group, and
+goes with the group or the operation; a file deleted from the group leaves
+its records there.
 
 ## In channel-core
 
@@ -309,7 +334,7 @@ into the set it holds, and calls core through the session's `CoreClient`.
   now, each its id and params, and `Synced()` whether core sent the whole
   set since the channel started; `Options.OnChange` is told after every
   sync and update.
-- `Fetch(ctx, id, recipient)` asks core for strategy `id`'s file for
+- `Fetch(ctx, id, recipient)` asks core for a file of strategy `id` for
   `recipient` (cut down to the limits) and, granted, opens the link: a
   `Download` whose `Body` streams the file and fails at its end when its
   size or SHA-256 is not the file's. Core's refusal is a
@@ -337,6 +362,13 @@ asked for it after it stopped, are what operators distribute files to
 learn: core decides each fetch, so it records each one with the reason the
 channel is not told. It records decisions, not deliveries: a grant is a
 download taken off, whether its bytes reach the recipient or not.
+
+**Core picks the file, not the channel.** A strategy of several files is
+one strategy to the channel: one id, one set of params, one place it
+serves them (a path). Which file each download gets is decided with the
+download, in the same write, from counts only core keeps: a channel could
+not roll files fairly across its instances or its restarts, and needs to
+know nothing of them to serve one. Each grant carries the file it gives.
 
 **A strategy names an instance, not a channel kind.** An instance is one
 deployment, with its own address and settings; a strategy served by one

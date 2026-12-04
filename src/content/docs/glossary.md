@@ -29,10 +29,11 @@ mean more than one thing in Logos; their entries say which is which.
   the minion itself. [Minion Messages](../contracts/minion-messages/).
 - **Operator**: A person working in core's web app or APIs, with a role in each operation
   (viewer, operator or admin).
-- **Distribution strategy**: A way a file operators keep in an operation
-  is handed out: by the channel instance it names, with that channel's
-  params, while it is on, before its end and with downloads left. Core
-  decides each download. [File Distribution](../contracts/file-distribution/).
+- **Distribution strategy**: A way files operators keep in an operation
+  are handed out: some files of one group, by the channel instance it
+  names, with that channel's params, while it is on, before its end and
+  with downloads left. Core decides each download and picks its file, by
+  the strategy's rolling. [File Distribution](../contracts/file-distribution/).
 - **Distributor**: A channel instance that declared distribution at its
   registration: core tells it which strategies naming it are active, by
   their ids and params, and grants its fetches of their files. [File Distribution](../contracts/file-distribution/#declaring-it).

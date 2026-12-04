@@ -26,8 +26,8 @@ channel, which acts as the minion itself.
   settings a minion is given to reach it, which operators keep as endpoints and
   fill in for each connection of a build. One that declares none carries no
   minions.
-- Optionally, hand out the files operators keep in an operation, by the
-  files' distribution strategies: it declares the params a strategy takes,
+- Optionally, hand out the files operators keep in an operation, by their
+  groups' distribution strategies: it declares the params a strategy takes,
   and core tells it which strategies naming it are active, with their
   params, and decides each download it asks for. A channel may do only
   this, with no connection schema ([File
