@@ -10,7 +10,8 @@ also names that channel's instance and carries the channel's own params for
 it (where the file is served, under which name). The channel declares the
 params it takes; core keeps the strategies, tells the channel which of them
 it serves now, each by its id and params alone, and decides each download
-the channel asks for.
+the channel asks for, recording each one: who it was for, and whether it
+was granted.
 
 ```mermaid
 sequenceDiagram
@@ -23,8 +24,8 @@ sequenceDiagram
     O->>C: a strategy for a file: the instance, its params, 5 downloads
     C->>CH: distribution.update: the new strategy's id and params
     X->>CH: asks for the file, the channel's own way
-    CH->>C: distribution.fetch: the strategy's id
-    Note over C: active: one download taken off, 4 left
+    CH->>C: distribution.fetch: the strategy's id, who it is for
+    Note over C: active: one download taken off, 4 left, the grant recorded
     C-->>CH: a link to the file
     CH->>C: GET the link
     C-->>CH: the file's bytes
@@ -205,8 +206,32 @@ When the channel has someone to give a strategy's file to, it asks core:
 names (the envelope's `source.instance`). Request `payload`:
 
 ```json
-{ "strategy_id": "3b241101-e2bb-4255-8caf-4136c566a962" }
+{
+  "strategy_id": "3b241101-e2bb-4255-8caf-4136c566a962",
+  "recipient": {
+    "address": "203.0.113.7",
+    "details": {
+      "method": "GET",
+      "path": "/updates/setup.exe",
+      "headers": { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Accept-Language": "en-US" }
+    }
+  }
+}
 ```
+
+- `strategy_id` is the strategy whose file the channel asks for.
+- `recipient` is who the file is for, as far as the channel knows: none
+  when it knows nothing. Core keeps it with the fetch's record and never
+  acts on it.
+  - `address` is their IP address (IPv4 or IPv6), when the channel has one.
+  - `details` is anything else the channel knows of them, in its own
+    structure, as a [log record's `attrs`](../module-logs/#batches) is: a
+    JSON object whose nested objects stay nested (a request's method, path
+    and headers; an account's name). The same limits: 128 values at most,
+    each (a string, or the JSON of another value) up to 4 KiB, keys not
+    empty. A channel that records the same fields in its log lines makes a
+    record read like the request's log line. Its README says what they are.
+    channel-core's `Fetch` cuts a recipient down to these limits.
 
 Core grants it when the strategy names the asking instance, a registered
 channel that declares distribution, its file is there, and the strategy is
@@ -244,6 +269,34 @@ Errors:
 A refusal changes nothing in the channel's set: a strategy that stopped
 leaves it by core's update.
 
+### What core records
+
+Core keeps a record of every fetch of a strategy it has, granted or refused,
+with the file's group: the group's page lists them, newest first. Each says
+when, the file (its name then), the strategy, the asking instance (and its
+kind), the recipient, and the outcome. The page shows the details as the
+Logs tab shows a log line's attrs: any field can be highlighted in every
+row of the channel's kind, and the search matches each word against the
+record's text and its fields as `path=value` (`headers.user-agent=curl`).
+
+| Outcome | When |
+|---|---|
+| Granted | A download taken off; the record says how many were left after it. |
+| Refused, turned off | The strategy is off. |
+| Refused, ended | The strategy is past its end. |
+| Refused, used up | It has no downloads left. |
+| Refused, another channel | The strategy names another instance. |
+| Refused, file deleted | Its file is deleted, or being deleted. |
+| Refused, channel not registered | The asking instance is not registered. |
+| Refused, no distribution | The asking instance declares no distribution. |
+
+The channel is still told only `not_found`, `unknown_instance` or
+`validation_failed`: the reason is the operators'. A fetch of a strategy
+core does not have (never made, or deleted) has no file to belong to and is
+not recorded. A record follows its file to another group, and goes with
+the group or the operation; a file deleted from the group leaves its
+records there.
+
 ## In channel-core
 
 channel-core's `pkg/distribution` is the channel's side:
@@ -256,10 +309,11 @@ into the set it holds, and calls core through the session's `CoreClient`.
   now, each its id and params, and `Synced()` whether core sent the whole
   set since the channel started; `Options.OnChange` is told after every
   sync and update.
-- `Fetch(ctx, id)` asks core and, granted, opens the link: a `Download`
-  whose `Body` streams the file and fails at its end when its size or
-  SHA-256 is not the file's. Core's refusal is a `*distribution.Refusal`
-  with its code.
+- `Fetch(ctx, id, recipient)` asks core for strategy `id`'s file for
+  `recipient` (cut down to the limits) and, granted, opens the link: a
+  `Download` whose `Body` streams the file and fails at its end when its
+  size or SHA-256 is not the file's. Core's refusal is a
+  `*distribution.Refusal` with its code.
 
 ## Design notes
 
@@ -277,6 +331,12 @@ cannot act on it or hand it on, and its set changes when what it serves
 changes, not with each download. Core watches the ends, so the channel's
 clock plays no part. A strategy that does not serve is not in the set at
 all: to the channel, one turned off and one never made are the same.
+
+**Every fetch is recorded, the refused ones too.** Who got a file, and who
+asked for it after it stopped, are what operators distribute files to
+learn: core decides each fetch, so it records each one with the reason the
+channel is not told. It records decisions, not deliveries: a grant is a
+download taken off, whether its bytes reach the recipient or not.
 
 **A strategy names an instance, not a channel kind.** An instance is one
 deployment, with its own address and settings; a strategy served by one

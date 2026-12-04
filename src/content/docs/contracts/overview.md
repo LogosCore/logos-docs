@@ -111,7 +111,7 @@ Every contract in this section follows the same baseline:
 | [Minion Connection Schema](../minion-connection/) | What a minion is given to reach a channel, per connection kind | Channel → Core | Built |
 | [Connections](../channel-core-connections/) | The connection kinds, the control link, connection sockets, targets, failover | Channel ↔ Core | Built |
 | [Agentless Channels](../agentless-channels/) | `bind` kinds whose channel acts as the minion | Channel ↔ Core | Built |
-| [File Distribution](../file-distribution/) | Channels that hand out the files operators keep in an operation, by the files' distribution strategies: the params a channel declares, what core tells it, the files it asks for | Channel ↔ Core | Built; no channel declares it yet |
+| [File Distribution](../file-distribution/) | Channels that hand out the files operators keep in an operation, by the files' distribution strategies: the params a channel declares, what core tells it, the files it asks for | Channel ↔ Core | Built |
 | [Minion Build](../minion-build/) | Build schemas, builds, the minion config, minion error codes | Core ↔ Factory | Built; `structured` params a draft |
 | [Task Outsourcing](../task-outsourcing/) | Composite commands: their factory's code runs the session's other commands as subtasks, before and after the command's own op | Core ↔ Factory | Built |
 | [Factory Commands](../factory-commands/) | Commands a factory runs itself, never a minion, in every session of its builds | Core ↔ Factory | Built |

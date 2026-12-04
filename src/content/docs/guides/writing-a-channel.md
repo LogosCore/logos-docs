@@ -795,7 +795,10 @@ func (r *relay) serveFile(w http.ResponseWriter, req *http.Request) bool {
 		if s.Params["path"] != req.URL.Path {
 			continue
 		}
-		dl, err := r.dist.Fetch(req.Context(), s.StrategyID)
+		// Who it is for: core records it with the fetch.
+		to := protocol.DistributionRecipient{Address: clientIP(req), Details: map[string]any{
+			"method": req.Method, "path": req.URL.Path, "headers": map[string]any{"User-Agent": req.UserAgent()}}}
+		dl, err := r.dist.Fetch(req.Context(), s.StrategyID, to)
 		if err != nil {
 			return false // refused (a *distribution.Refusal), or core unreachable: serve nothing
 		}
@@ -817,6 +820,13 @@ func (r *relay) serveFile(w http.ResponseWriter, req *http.Request) bool {
   removes strategies. `Options.OnChange` hears each, for a channel that
   keeps its own index of the params (routes by path); keep it quick, as
   core waits for the call.
+- **Say who the file is for**: the recipient's IP address, when the
+  channel has one, and what else it knows of them in its own structure,
+  as its log lines have it (the same fields make a record read like the
+  request's log line; module-core's `logstream.Attrs` builds them from
+  `slog` attributes, as the live log tail does).
+  Core records every fetch with it, granted or refused, for operators to
+  read on the file's group page; it decides nothing by it.
 - **Params arrive resolved**: the values over the defaults the channel
   declared. A param a channel cannot use (a path two strategies share) is
   the channel's to report, in its log or its status values: core does not
