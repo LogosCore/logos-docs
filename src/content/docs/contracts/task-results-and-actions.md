@@ -28,7 +28,9 @@ say nothing about how the minion does it: one lists a directory with
 `readdir`, another with `FindFirstFile`, a third through a shell.
 
 Results and actions are **core's vocabulary**, the same for every factory,
-each with a contract on this page. A factory picks from them only.
+each with a contract on this page. A factory picks from them only. One
+result, [`table`](#table), is generic: its columns are the data's own, for
+data core only shows and no other result fits.
 
 ## Naming them
 
@@ -79,6 +81,7 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`volumes`](#volumes) | The host's volumes: its drives, its mounts (each a folder of the file browser) | A table of them: kind, file system, space |
 | [`screenshot`](#screenshot) | A picture of the host's screen the minion sent core: which one | The picture, in its file's Preview |
 | [`process_list`](#process_list) | The host's processes | A table of them, a tree at first: Kill, List its folder, Download |
+| [`table`](#table) (draft) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV; no actions |
 
 | Action | Core gives | Needs result | Run from |
 |---|---|---|---|
@@ -185,8 +188,9 @@ For a command with a result, core:
    and only its factory can fix the shape.
 2. **Joins the parts by the result's rule** ([dir_listing's](#parts): its
    entries appended; [dir_walk's](#dir_walk): the latest part;
-   [volumes'](#volumes): the generic one, their volumes appended), in `seq`
-   order.
+   [volumes'](#volumes): the generic one, their volumes appended; a
+   [table's](#table): its rows appended to the first part's columns), in
+   `seq` order.
 3. **Shows it with the result's view**, with the raw JSON a toggle away.
 
 A task keeps the result its command had when it was queued.
@@ -1018,6 +1022,133 @@ Ends a process on the host: what a process list's Kill runs.
 - The task fails, saying why, for a pid no process has, or a process the
   minion may not end (another user's, a protected one).
 
+## table
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Rows of values under columns the data names itself: the result of a command
+whose data core only shows, and that no other result fits (a query's rows,
+a host's settings, the accounts a minion found). A factory's command uses it
+in place of its own shape, which would show only as raw JSON. Where a result
+of core's fits the data (a listing, a process list), the command names that
+one: a table's rows offer no actions, and core takes nothing from them.
+
+```cddl
+table = {
+  ? title: tstr,          ; what the table is, shown above it: first part
+  ? columns: [+ column],  ; its columns, in order: first part, required there
+  ? rows: [* row],        ; some of its rows, in order
+  ? x: { * tstr => any },
+}
+
+column = {
+  key: tstr,              ; ^[a-z][a-z0-9_]{0,62}$, unique in the table
+  ? label: tstr,          ; its header; the key when left out
+  type: "string" / "int" / "number" / "bool" / "bytes" / "duration" /
+        "datetime" / "url",
+  ? unit: tstr,           ; shown after an int's or a number's value: "ms",
+                          ;   "%"
+  ? x: { * tstr => any },
+}
+
+row = [* cell]            ; a cell a column, in the columns' order; a row
+                          ;   shorter than the columns leaves the rest empty
+cell = tstr / int / float / bool / null   ; by its column's type; null: empty
+```
+
+On the wire: `title` 1, `columns` 2, `rows` 3, `x` 4; a column's `key` 1,
+`label` 2, `type` 3, `unit` 4, `x` 5. `type` goes by its own numbers,
+`string` 1, `int` 2, `number` 3, `bool` 4, `bytes` 5, `duration` 6,
+`datetime` 7, `url` 8 (the [Registry](../minion-messages/wire-format/#registry)),
+and core keeps the names. A row is an array, not a map: its cells take their
+keys from the columns, once for the table rather than once a row.
+
+### Cells
+
+Each column's type is one of the [field types](../field-types/#types), and
+its cells take that type's minion value, so they read and show as a form's
+fields of that type do:
+
+| Type | A cell | Shown |
+|---|---|---|
+| `string` | text | as it is |
+| `int` | an integer | as it is, its `unit` after it |
+| `number` | an integer or a float | as it is, its `unit` after it |
+| `bool` | `true` / `false` | yes or no |
+| `bytes` | an unsigned integer, bytes | a size, `12.4 GB` |
+| `duration` | an unsigned integer, milliseconds | a duration, `1m 30s` |
+| `datetime` | an integer, unix seconds | the app's date and time, `2026.12.05 10:30:00` |
+| `url` | text, an absolute URL | as text, to copy: never a link |
+
+- **`null` is an empty cell**, in any column; so are the cells a short row
+  leaves out.
+- **A float that is no number** (`NaN`, an infinity) is refused, as a value
+  of the wrong type is.
+- **Text** is a cell's own: a factory that has bytes to show puts them as
+  hex or base64 in a `string` column.
+
+### Parts
+
+A table that does not fit one message comes in parts, as a `volumes` may:
+
+- The **first part** (`seq` 0) carries `columns`, and `title` if it has one,
+  and may carry rows.
+- **Later parts** carry rows only: core joins them by the generic rule, the
+  rows appended in `seq` order.
+- A table with **no rows** is its first part's columns alone: the view says
+  it is empty.
+
+The rows count toward the task's 4 MiB, as any data does; past it, the
+table is cut, and its view says it is not whole.
+
+### Checked as it comes
+
+As every result's data is ([What core does with a
+result](#what-core-does-with-a-result)): a part that does not fit is kept,
+and the task flagged with the first problem, its data shown as raw JSON.
+
+- The first part has `columns`: 1 to 64, each `key` unique and of the
+  pattern above, each `type` one of the eight. A later part with `columns`
+  or `title` does not fit.
+- `label` and `unit` up to 120 bytes, `title` up to 200.
+- Each row has no more cells than columns, and each cell the type its
+  column takes (or `null`); a cell's text, up to 64 KiB.
+- A type a later version adds shows its cells as text.
+
+### View
+
+The task's Data tab shows the table, read from core a page at a time,
+searched and sorted by core, as a process list is:
+
+- **Its title**, when it has one, above it.
+- **Its columns** in the data's order, each header its label. The widths go
+  by type (a `bool`, a `bytes`, a `datetime` the room their values take),
+  and the text columns share the rest; the widths hold as the table
+  scrolls, a value too long for its column cut, whole in its title. A click
+  on a row opens it (another closes it): each column's label and its value
+  whole, wrapped.
+- **Sort** by a column's header, by its type (a `bytes` by size, a
+  `datetime` by time, text as text, case aside), again the other way; empty
+  cells last either way. At first, the rows in the data's order.
+- **A search** matches a row by any of its cells, as text, case aside: every
+  word in one cell or another.
+- **A row's context menu** copies its cell (as it is shown, or its value),
+  or the row (tab-separated, in the columns' order). No actions: core takes
+  nothing from a table's rows.
+- **Download CSV**, above the table: the whole table, its header the
+  columns' labels, each cell its value (a `bytes` its bytes, a `datetime`
+  RFC 3339), from `GET /api/v1/minion-tasks/{id}/table.csv`.
+
+GraphQL's `minionTaskTable(taskId, search, sort, desc, first, after)` gives a
+member of the task's operation its `title`, its `columns` and a page of its
+rows (50, at most 2000), each row's cells as JSON (the [JSON
+mapping](#as-json-for-the-web-app)); `sort` is a column's key, none for the
+data's order; `totalCount` counts the matches, `whole` says whether the
+table was cut. Core reads the task's data, joined, and searches and orders
+it for each page. The toggle shows the data as raw JSON.
+
 ## switch_connection
 
 Moves the minion to another of its build's connections: what a session's
@@ -1296,12 +1427,35 @@ before stay valid. A change that cannot be made that way is a new name
   in use, and the last, cannot go: a minion is never left without a
   connection it is using.
 
-- **Why core's vocabulary, not each factory's own shapes.** A factory could
-  declare a schema for its `data` and the web app draw a generic table from
-  it. But a generic table cannot know that a row is a folder to open, a
-  process to kill, or an image to show, and every factory's `ls` would look
-  different. A result is a shared contract: one shape, one view, the same
-  for every factory, and core can act on it because it knows what it is.
+- **Why core's vocabulary, not each factory's own shapes.** A generic table
+  cannot know that a row is a folder to open, a process to kill, or an image
+  to show, and every factory's `ls` would look different. A result is a
+  shared contract: one shape, one view, the same for every factory, and
+  core can act on it because it knows what it is. So where core acts on the
+  data, or takes it elsewhere (the file browser, Kill, the screenshots), the
+  data gets a result of its own.
+- **Why one generic result all the same.** Much of what factories return
+  core only shows: a query's rows, a host's settings, accounts found. Each
+  its own result would be a protocol release for a view no different from
+  the last, and without one it showed as raw JSON. `table` is that view
+  once, for every factory: one shape (columns and rows) whose content is
+  the factory's. Its rows offer no actions, so it never stands in for a
+  result core would act on.
+- **Why a table's columns come with its data.** What a table holds is often
+  known only as it runs: a query's columns are the query's, a registry
+  key's values its own. Columns declared by the command could not say them;
+  the data's first part can, the way a listing's first piece names its
+  directory. Core needs nothing of them before: the view only shows them.
+- **Why rows are arrays.** A row as a map repeats every key in every row;
+  in an array the columns name the cells once. On a link that carries a
+  few hundred bytes a call, that is half the table.
+- **Why the field types.** A column's values are what a form's fields hold
+  (sizes, durations, times), and the web app already reads and shows those
+  types; one set means a `bytes` column reads as a `bytes` field does, and
+  a factory learns one list.
+- **Why a `url` cell is text.** A table's values are the host's, which an
+  operator does not control: a link could lead their browser to any address,
+  telling it who is looking. Shown as text, it is copied deliberately.
 - **Why a result and an action, not one name.** They were one (a
   "handler") until they parted ways: what a command's data is, and what
   core may run it for, are two promises, one about its output and one about
@@ -1334,9 +1488,9 @@ before stay valid. A change that cannot be made that way is a new name
   no file system. It also has what a file has not (its size in pixels, its
   screen), and opens as a picture. So it is a result of its own that moves
   as a download does: the same chunks, bucket and checks.
-- **Why a process list is a result of core's.** A factory's own data in a
-  table could not offer Kill on a row, nor know which row is the minion:
-  core knows both of a `process_list`.
+- **Why a process list is a result of core's.** A `table` of processes
+  could not offer Kill on a row, nor know which row is the minion: core
+  knows both of a `process_list`.
 - **Why `kill_process` takes the start time.** The list was read some time
   before Kill, and a pid comes back once its process ends: Windows hands
   them out again soon. A pid and a start time name one process, so the

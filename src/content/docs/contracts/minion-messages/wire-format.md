@@ -389,6 +389,7 @@ keys](../sessions/#stage), and the data of each of core's
 | Entry types | `dir` 1, `file` 2, `link` 3, `other` 4 | [Listings](../tasks-and-results/#listings) |
 | Listing errors | denied 1, not found 2, other 3 | [Listings](../tasks-and-results/#listings) |
 | Process states | `running` 1, `sleeping` 2, `waiting` 3, `stopped` 4, `zombie` 5 | [`process_list`](../../task-results-and-actions/#process_list) |
+| Table column types (draft) | `string` 1, `int` 2, `number` 3, `bool` 4, `bytes` 5, `duration` 6, `datetime` 7, `url` 8 | [`table`](../../task-results-and-actions/#table) |
 | Tunnel results | open 0, refused 1, host unreachable 2, network unreachable 3, timed out 4, not allowed 5, failed 6, unsupported 7, not found 8, denied 9, in use 10 (from 0) | [Tunnels](../tunnels/#streams) |
 | Tunnel close reasons | done 1, reset 2, no such stream 3, task ended 4 | [Tunnels](../tunnels/#streams) |
 | Tunnel open kinds | unix socket 1, named pipe 2, process 3, accept 4, ICMP 5 | [Tunnels](../tunnels/#streams), [VPN front](../../vpn-front/#icmp) |

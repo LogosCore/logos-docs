@@ -81,6 +81,11 @@ A module reads a value in either form with the protocol package's functions:
 for a minion's CBOR; a credential field's credentials in a build request or
 a link call with `protocol.FieldCredentials`.
 
+A [`table`](../task-results-and-actions/#table) result (draft) types its
+columns by the plain value types (`string`, `int`, `number`, `bool`,
+`bytes`, `duration`, `datetime`, `url`): each cell is the type's minion
+value, and shows as a field of that type does.
+
 ## Which types where
 
 One type set, four kinds of place; a schema that uses a type its place does

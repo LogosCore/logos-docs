@@ -417,7 +417,10 @@ carry what a person reads (`out`), what a program reads (`data`), listings
   list, in the shape of its command's [result](../../task-results-and-actions/)
   (named in the build schema). The data of core's results travels numbered,
   and core names it as it takes the part; a factory's own shape (a command
-  without a result) keeps its text keys. Core checks each part, keeps it as
+  without a result) keeps its text keys, and shows as raw JSON. Data core
+  only shows, that no other result fits, can be a
+  [`table`](../../task-results-and-actions/#table) (draft): columns the data
+  names, and rows. Core checks each part, keeps it as
   CBOR, and joins the parts by the result's rule. Output too big for one
   message goes in several parts.
 - **`ok`** says whether the minion did what the task asked. **`exit`** is what
