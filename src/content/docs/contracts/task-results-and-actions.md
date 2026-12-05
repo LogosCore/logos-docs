@@ -81,7 +81,7 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`volumes`](#volumes) | The host's volumes: its drives, its mounts (each a folder of the file browser) | A table of them: kind, file system, space |
 | [`screenshot`](#screenshot) | A picture of the host's screen the minion sent core: which one | The picture, in its file's Preview |
 | [`process_list`](#process_list) | The host's processes | A table of them, a tree at first: Kill, List its folder, Download |
-| [`table`](#table) (draft) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV; no actions |
+| [`table`](#table) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV; no actions |
 
 | Action | Core gives | Needs result | Run from |
 |---|---|---|---|
@@ -1024,8 +1024,9 @@ Ends a process on the host: what a process list's Kill runs.
 
 ## table
 
-:::caution[Draft]
-An agreed design, not built yet.
+:::note[Status]
+Built in the protocol and core: its checks, the query and the CSV. The web
+app's view is not built yet: a table's data shows as raw JSON until it is.
 :::
 
 Rows of values under columns the data names itself: the result of a command
@@ -1114,8 +1115,13 @@ and the task flagged with the first problem, its data shown as raw JSON.
   or `title` does not fit.
 - `label` and `unit` up to 120 bytes, `title` up to 200.
 - Each row has no more cells than columns, and each cell the type its
-  column takes (or `null`); a cell's text, up to 64 KiB.
-- A type a later version adds shows its cells as text.
+  column takes (or `null`); a cell's text, up to 64 KiB, UTF-8.
+- A later part's rows are checked against the first part's columns, which
+  core reads from the part it kept; one that comes before the first part
+  (a late resend of seq 0) is checked alone (its cells plain values, its
+  rows 64 cells at most), and against the columns when the table is read.
+- A type a later version adds shows its cells as text, and takes any plain
+  value.
 
 ### View
 
@@ -1138,16 +1144,26 @@ searched and sorted by core, as a process list is:
   or the row (tab-separated, in the columns' order). No actions: core takes
   nothing from a table's rows.
 - **Download CSV**, above the table: the whole table, its header the
-  columns' labels, each cell its value (a `bytes` its bytes, a `datetime`
-  RFC 3339), from `GET /api/v1/minion-tasks/{id}/table.csv`.
+  columns' labels, each cell its value (a `bytes` its bytes, a `duration`
+  its milliseconds, a `datetime` RFC 3339 in UTC, an empty cell empty),
+  from `GET /api/v1/minion-tasks/{id}/table.csv`. A text cell a spreadsheet
+  would take as a formula (one that starts with `=`, `+`, `-`, `@`, a tab or
+  a carriage return) starts with a `'` there: the cells are the host's. A
+  task whose result is not a table answers 404, one whose data does not
+  fit 422.
 
 GraphQL's `minionTaskTable(taskId, search, sort, desc, first, after)` gives a
-member of the task's operation its `title`, its `columns` and a page of its
-rows (50, at most 2000), each row's cells as JSON (the [JSON
-mapping](#as-json-for-the-web-app)); `sort` is a column's key, none for the
-data's order; `totalCount` counts the matches, `whole` says whether the
-table was cut. Core reads the task's data, joined, and searches and orders
-it for each page. The toggle shows the data as raw JSON.
+member of the task's operation its `title`, its `columns` (each `label`
+its label, else its key) and a page of its rows (50, at most 2000), each
+row's `index` (its place in the table) and `cells`, one a column, as JSON
+(the [JSON mapping](#as-json-for-the-web-app): an integer beyond 2^53 as
+its digits); `sort` is a column's key, none for the data's order;
+`totalCount` counts the matches, and `whole` is false when the task's data
+was cut or parts of it are missing. A search's text of a cell is its value
+(a `datetime` as RFC 3339 in UTC). A task whose data does not fit is
+refused, its data shown raw. Core reads the task's data, joined, and
+searches and orders it for each page. The toggle shows the data as raw
+JSON.
 
 ## switch_connection
 
