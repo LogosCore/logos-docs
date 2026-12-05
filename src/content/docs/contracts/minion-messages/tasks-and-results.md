@@ -421,8 +421,8 @@ carry what a person reads (`out`), what a program reads (`data`), listings
   only shows, that no other result fits, can be a
   [`table`](../../task-results-and-actions/#table): columns the data
   names, and rows; what happened over time, an
-  [`event_sequence`](../../task-results-and-actions/#event_sequence)
-  (draft): event types the data names, and events at their times, which
+  [`event_sequence`](../../task-results-and-actions/#event_sequence):
+  event types the data names, and events at their times, which
   core keeps apart from the data. Core checks each part, keeps it as
   CBOR, and joins the parts by the result's rule. Output too big for one
   message goes in several parts.
