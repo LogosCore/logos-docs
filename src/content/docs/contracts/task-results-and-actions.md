@@ -30,7 +30,9 @@ say nothing about how the minion does it: one lists a directory with
 Results and actions are **core's vocabulary**, the same for every factory,
 each with a contract on this page. A factory picks from them only. One
 result, [`table`](#table), is generic: its columns are the data's own, for
-data core only shows and no other result fits.
+data core only shows and no other result fits; and so is
+[`event_sequence`](#event_sequence) (draft), for what happened over time:
+its event types are the data's own.
 
 ## Naming them
 
@@ -82,6 +84,7 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`screenshot`](#screenshot) | A picture of the host's screen the minion sent core: which one | The picture, in its file's Preview |
 | [`process_list`](#process_list) | The host's processes | A table of them, a tree at first: Kill, List its folder, Download |
 | [`table`](#table) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV; no actions |
+| [`event_sequence`](#event_sequence) (draft) | Events at their times, of types the data names, each type's fields of a field type (kept apart from the task's data) | A timeline, a table a type, a chart; updated as they come; no actions |
 
 | Action | Core gives | Needs result | Run from |
 |---|---|---|---|
@@ -189,8 +192,9 @@ For a command with a result, core:
 2. **Joins the parts by the result's rule** ([dir_listing's](#parts): its
    entries appended; [dir_walk's](#dir_walk): the latest part;
    [volumes'](#volumes): the generic one, their volumes appended; a
-   [table's](#table): its rows appended to the first part's columns), in
-   `seq` order.
+   [table's](#table): its rows appended to the first part's columns; an
+   [event sequence's](#event_sequence): its events kept as records of their
+   own, apart from the data), in `seq` order.
 3. **Shows it with the result's view**, with the raw JSON a toggle away.
 
 A task keeps the result its command had when it was queued.
@@ -203,7 +207,8 @@ Some rules hold for every task, with a result or without:
   before its done part, resent late: it is kept, and fills the gap.
 - **Output and data share one budget**, 4 MiB per task. Past it, parts are
   still acknowledged but their output and data are dropped, and the task is
-  marked truncated.
+  marked truncated. Listings and an event sequence's events do not count:
+  each has its own bound.
 - **Missing parts are flagged.** When the done part is `seq` *n* but fewer
   than *n* + 1 parts are kept, the task is marked incomplete. A minion resends
   a part until it is acknowledged, so this means parts lost for good.
@@ -1166,6 +1171,195 @@ refused, its data shown raw. Core reads the task's data, joined, and
 searches and orders it for each page. The toggle shows the data as raw
 JSON.
 
+## event_sequence
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Things that happened on the host, each at its time, of kinds the data
+names itself: the result of a command that watches something and says what
+changed, or that reads what a host recorded. What an event is, the factory
+decides. A monitor of a laptop's battery sends its level at every 10%
+step, and a change of power source as the charger is plugged in or out;
+another sends the USB devices plugged in, the windows that took focus, or
+the files a folder gained. Core knows only what every event has, its time
+and its type; the rest are the fields its type declares, each of a field
+type, as a [table's](#table) columns are.
+
+A **monitor** runs until it is stopped (Cancel), or until its own end comes
+(a count, a time, the thing it watches gone), sending its events as they
+happen; a command that reads a history (a battery's log, the devices a host
+has seen) sends them and ends. Both are the same result.
+
+```cddl
+event-sequence = {
+  ? title: tstr,               ; what the sequence is, shown above it:
+                               ;   first part
+  ? types: [+ event-type],     ; its types: any part, before (or beside)
+                               ;   its first event; each key once a task
+  ? events: [* event],         ; some of its events, in order
+  ? dropped: uint,             ; events the minion dropped before this
+                               ;   part's, unsent (it had no room for them)
+  ? x: { * tstr => any },
+}
+
+event-type = {
+  key: tstr,                   ; ^[a-z][a-z0-9_]{0,62}$, unique in the task
+  ? label: tstr,               ; its name, shown; the key when left out
+  ? fields: [* column],        ; its fields, in order: a table's columns
+  ? x: { * tstr => any },
+}
+
+event = [time, type, * cell]   ; time: unix milliseconds, the minion's
+                               ;   clock; type: its type's key; a cell a
+                               ;   field, in the fields' order, a table's
+                               ;   cell (an event shorter than its fields
+                               ;   leaves the rest empty)
+```
+
+On the wire: `title` 1, `types` 2, `events` 3, `dropped` 4, `x` 5; an event
+type's `key` 1, `label` 2, `fields` 3, `x` 4; a field is a table's
+[column](#table), with its numbers, and its `type` goes by the table column
+types' numbers (the [Registry](../minion-messages/wire-format/#registry)).
+An event is an array, as a table's row is: its fields' keys come once, with
+its type.
+
+A battery monitor's first part, named (as core keeps it), in CBOR's
+diagnostic notation:
+
+```cddl
+{
+  "title": "Battery",
+  "types": [
+    {"key": "battery_level", "label": "Battery level", "fields": [
+      {"key": "level", "type": "int", "unit": "%"},
+      {"key": "charging", "type": "bool"}]},
+    {"key": "power", "label": "Power source", "fields": [
+      {"key": "source", "type": "string"}]}
+  ],
+  "events": [
+    [1796139043120, "battery_level", 80, false],
+    [1796139651007, "power", "ac"],
+    [1796140023554, "battery_level", 80, true]
+  ]
+}
+```
+
+- **An event's time** is when it happened, by the minion's clock, in
+  milliseconds: an event that waited for the minion's next message (a
+  minion that checks in every hour) keeps its own time. Core also keeps
+  when it took each event, by its own clock: a host's clock may be wrong.
+- **Its fields** take the [cells' rules](#cells) of a table: each one's
+  value of its field's type, `null` empty. A `datetime` field stays unix
+  seconds; only the event's own time is in milliseconds.
+- **A type with no fields** is an event that only happened ("lid closed").
+
+### Parts
+
+The events come in parts, sent as they happen:
+
+- The **first part** (`seq` 0) carries `title` if it has one. Any part may
+  carry `types`, so a monitor can start sending a kind of event it had not
+  sent before; a type comes in the part of its first event, or before it.
+  A key comes once in a task: its fields never change.
+- Every part may carry events. The sequence's **order** is the parts' `seq`
+  order, then each part's own: a minion sends them in the order they
+  happened.
+- **A minion that has no room** for what it has not sent yet (it lost its
+  connection for days) drops its oldest unsent events and says how many in
+  its next part's `dropped`. How much it keeps is the factory's to say.
+- **A monitor's done part** ends the sequence, after a Cancel too; it may
+  carry the last events.
+
+### What core keeps
+
+A sequence can outgrow any task's data: a monitor runs for days. So core
+keeps its **events apart from the task's data**, as it keeps
+[listings](../minion-messages/tasks-and-results/#listings) apart:
+
+- **Each event a record**: its task, its place in the sequence, its type,
+  its time and the time core took it, and its cells (CBOR, as data is kept).
+  A part's data is kept without its events (its `title`, `types`,
+  `dropped` and `x`), and counts toward the task's 4 MiB, as any data does.
+  The events do not.
+- **A task keeps 1,000,000 events** by default, a setting of core's. Past
+  it, core drops the oldest and counts them: a monitor's latest events
+  are the ones that matter. The view says how many were dropped, by core
+  and by the minion (the parts' `dropped`, added up).
+- **Events go with their task**: deleted when it is.
+- **A monitor holds a place in the minion's [max
+  tasks](../minion-messages/tasks-and-results/#max-tasks)**, as long as it
+  runs: it is the minion's own work, unlike a tunnel's.
+
+### Checked as it comes
+
+As every result's data is ([What core does with a
+result](#what-core-does-with-a-result)), with one difference: a monitor's
+view must outlive one bad event.
+
+- A **part** that does not fit the shape (not a map, a `types` that does
+  not, a `title` past the first part) is kept, and the task flagged with the
+  first problem; its data shows as raw JSON, as any result's.
+- **Types**: up to 64 in a task, each key unique and of the pattern; each
+  up to 64 fields, as a table's columns are checked. A key that comes again
+  in a later part is refused (the task flagged), and the first stands.
+- **An event** whose time is not an unsigned integer, whose cells are more
+  than its type's fields, or one of whose cells is not of its field's type
+  is **kept, and marked**: the view shows it with its values as they came
+  and the problem, and the task is flagged with the first, the rest of the
+  sequence shown as ever.
+- **An event whose type has not come** (its part came before the part that
+  declares it: a late resend) is kept, and checked when the type comes. A
+  task that ends without the type flags it, and the event stays marked.
+- `title` up to 200 bytes, a type's `label` up to 120.
+- A field type a later version adds shows its cells as text, and takes any
+  plain value.
+
+### View
+
+The task's Data tab shows the sequence, read from core a page at a time,
+filtered by core, and updated as events come:
+
+- **Its title**, when it has one, with how many events it has (or match),
+  and the dropped ones when there are: "12,034 events · 210 dropped by core
+  · 5 by the minion".
+- **The timeline**, the latest first: each event's time (the app's date and
+  time, to the millisecond: `2026.12.06 10:30:00.123`), its type's label,
+  and its fields as label and value, each shown as a table's cell of its
+  type is (`80 %`, yes or no, `12.4 GB`). A click opens an event: its
+  fields one a line, the time core took it, and its place in the sequence.
+  New events come in at the top; scrolled down, the view stays where it is
+  and says how many came.
+- **Filters**: chips of the types, each with its count, to show some
+  types alone; a range of time (the app's date and time pickers) on the
+  events' own time; and a search, as a table's: every word in one of the
+  event's cells, or its type's label, as text, case aside.
+- **A tab a type**, the type's events as a [table](#table) is shown: their time,
+  then their fields as columns, sorted and searched as a table's, with
+  Download CSV (`GET /api/v1/minion-tasks/{id}/events.csv?type=<key>`:
+  the time as RFC 3339 in UTC, to the millisecond, then the fields'
+  values as a table's CSV gives them).
+- **A chart** of a type's fields over time, on the events' own time: an
+  `int`, `number`, `bytes` or `duration` field a line (its `unit` on its
+  axis), a `bool` or `string` field steps beneath it (a value held until
+  the next event changes it). For a battery, the level's line, and the
+  charger's steps under it. Core gives the chart its points, thinned to
+  the width it draws (each stretch's first, least and most values), so a
+  million events draw as fast as a hundred.
+- **No actions**: core takes nothing from events, as from a table's rows.
+
+GraphQL's `minionTaskEvents(taskId, types, from, to, search, first,
+after)` gives a member of the task's operation a page of the events (50, at
+most 2000), the latest first, each its `index` (its place in the
+sequence), `time`, `received`, `type`, `cells` (the [JSON
+mapping](#as-json-for-the-web-app)) and `problem` when it is marked;
+`minionTaskEventTypes(taskId)` the title, the types with their counts, and
+the dropped counts; `minionTaskEventSeries(taskId, type, from, to, points)`
+a type's chart. A task's update says its events changed, so the view reads
+again what it shows. The toggle shows the parts' data as raw JSON, without
+the events.
+
 ## switch_connection
 
 Moves the minion to another of its build's connections: what a session's
@@ -1473,6 +1667,45 @@ before stay valid. A change that cannot be made that way is a new name
 - **Why a `url` cell is text.** A table's values are the host's, which an
   operator does not control: a link could lead their browser to any address,
   telling it who is looking. Shown as text, it is copied deliberately.
+- **Why an event sequence beside the table.** A monitor's data is no table:
+  its events are of several kinds, each with its own fields (a battery's
+  level and its charger's plugging), mixed in the order they happened, and
+  they keep coming for as long as it runs. A table a kind would lose the
+  order between them; a table of every kind's fields would be mostly empty
+  cells. So a sequence is types, each a table's columns, and events, each a
+  row of one type with its time: what a table already says, plus when and
+  which kind.
+- **Why the types come with the data, any part.** As a table's columns do:
+  what a monitor watches is often known only as it runs (the devices
+  plugged in, the sensors a host has). A later part may add one, so a
+  monitor can start sending a new kind of event mid-run; a key comes once,
+  so an event's fields never change under it.
+- **Why events are kept apart from the task's data.** A monitor runs for
+  days: its events would fill the task's 4 MiB and stop it, which is what
+  the budget is for in a task that only answers. Listings were kept apart
+  for the same reason. Kept a record each, they are read a page at a time,
+  filtered by type and time, and charted without reading the whole
+  sequence, and a bound of their own (the oldest dropped) keeps a monitor
+  running as long as it is wanted.
+- **Why drop the oldest.** A monitor is watched for what it says now: a
+  bound that stopped it, or refused its new events, would keep the start
+  and lose the present.
+- **Why the minion's time, and core's too.** An event can wait hours for
+  its minion's next message: only the minion knows when it happened. A
+  host's clock can be wrong, so core keeps when it took each event as well,
+  and the opened event shows both.
+- **Why milliseconds.** Events can come close together (a device plugged in
+  and its driver loaded); a second is too coarse to order them by time. A
+  `datetime` field stays in seconds, as it is everywhere else.
+- **Why a bad event is kept and marked, not the sequence shown raw.** A
+  table is read once; a monitor's view is watched for days, and one event
+  of a wrong type (a factory's bug in a rare branch) must not hide the
+  thousands around it. Kept and marked, it is still there, with the
+  problem, for the factory's author.
+- **Why a monitor holds a place in max tasks.** The limit is how much work
+  an operator lets a minion do at once; a monitor is the minion's own work
+  for as long as it runs. A tunnel's work is carrying streams others open,
+  and is bounded by them.
 - **Why a result and an action, not one name.** They were one (a
   "handler") until they parted ways: what a command's data is, and what
   core may run it for, are two promises, one about its output and one about

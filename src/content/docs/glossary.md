@@ -110,6 +110,11 @@ mean more than one thing in Logos; their entries say which is which.
 - **Task, command, result**: An operator's instruction to a session's minion, for one of the commands
   its build has (named on the wire by its number, `op`), and what the minion
   sends back. [Tasks and Results](../contracts/minion-messages/tasks-and-results/).
+- **Event sequence**: A task result of things that happened on the host, each
+  at its time, of types the factory names in the data (a battery's level, a
+  device plugged in); a monitor sends its events until it is stopped. Not
+  the event bus, nor AMQP's messages.
+  [`event_sequence`](../contracts/task-results-and-actions/#event_sequence).
 - **Factory command**: A command its factory runs itself, never a minion:
   every session of the factory's builds has it, and no build picks it.
   [Factory Commands](../contracts/factory-commands/).

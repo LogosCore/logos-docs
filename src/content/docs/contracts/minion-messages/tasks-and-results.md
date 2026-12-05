@@ -420,7 +420,10 @@ carry what a person reads (`out`), what a program reads (`data`), listings
   without a result) keeps its text keys, and shows as raw JSON. Data core
   only shows, that no other result fits, can be a
   [`table`](../../task-results-and-actions/#table): columns the data
-  names, and rows. Core checks each part, keeps it as
+  names, and rows; what happened over time, an
+  [`event_sequence`](../../task-results-and-actions/#event_sequence)
+  (draft): event types the data names, and events at their times, which
+  core keeps apart from the data. Core checks each part, keeps it as
   CBOR, and joins the parts by the result's rule. Output too big for one
   message goes in several parts.
 - **`ok`** says whether the minion did what the task asked. **`exit`** is what
@@ -523,7 +526,9 @@ Core, as each result part comes:
    minion's clock); every piece of it shares it. A piece that comes before
    its listing's first (a part resent late) waits for it.
 2. **Keeps them apart from the task's output and data**: listings do not
-   count toward its 4 MiB.
+   count toward its 4 MiB (nor do an
+   [event sequence's](../../task-results-and-actions/#event_sequence)
+   events, kept apart the same way).
 3. **Makes a [`dir_listing`](../../task-results-and-actions/#dir_listing)
    command's data from its first listing** (`id` 0), so its task shows what
    it read as any task's data.
