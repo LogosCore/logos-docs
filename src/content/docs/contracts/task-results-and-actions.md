@@ -1024,11 +1024,6 @@ Ends a process on the host: what a process list's Kill runs.
 
 ## table
 
-:::note[Status]
-Built in the protocol and core: its checks, the query and the CSV. The web
-app's view is not built yet: a table's data shows as raw JSON until it is.
-:::
-
 Rows of values under columns the data names itself: the result of a command
 whose data core only shows, and that no other result fits (a query's rows,
 a host's settings, the accounts a minion found). A factory's command uses it
@@ -1128,21 +1123,27 @@ and the task flagged with the first problem, its data shown as raw JSON.
 The task's Data tab shows the table, read from core a page at a time,
 searched and sorted by core, as a process list is:
 
-- **Its title**, when it has one, above it.
+- **Its title**, when it has one, above it, with how many rows it has (or
+  match a search), and **not whole** when its data was cut or parts of it
+  never came.
 - **Its columns** in the data's order, each header its label. The widths go
   by type (a `bool`, a `bytes`, a `datetime` the room their values take),
-  and the text columns share the rest; the widths hold as the table
+  and the text columns share the rest; numbers (`int`, `number`, `bytes`,
+  `duration`) at the column's right end, an empty cell a dash; the widths hold as the table
   scrolls, a value too long for its column cut, whole in its title. A click
   on a row opens it (another closes it): each column's label and its value
   whole, wrapped.
 - **Sort** by a column's header, by its type (a `bytes` by size, a
   `datetime` by time, text as text, case aside), again the other way; empty
-  cells last either way. At first, the rows in the data's order.
+  cells last either way. Sizes, durations and times sort the largest or the
+  latest first, the rest the smallest first. At first, the rows in the
+  data's order, and **Data order** goes back to it.
 - **A search** matches a row by any of its cells, as text, case aside: every
   word in one cell or another.
-- **A row's context menu** copies its cell (as it is shown, or its value),
-  or the row (tab-separated, in the columns' order). No actions: core takes
-  nothing from a table's rows.
+- **A row's context menu** copies the cell right-clicked as it is shown,
+  and its value where that differs (a size's bytes, a time's seconds), or
+  the row: its values tab-separated, in the columns' order. No actions:
+  core takes nothing from a table's rows.
 - **Download CSV**, above the table: the whole table, its header the
   columns' labels, each cell its value (a `bytes` its bytes, a `duration`
   its milliseconds, a `datetime` RFC 3339 in UTC, an empty cell empty),
