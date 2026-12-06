@@ -400,7 +400,10 @@ does when they build it: a minion built for one job carries nothing more.
 - `help` is core's own command, in every session's console: it lists the
   session's commands with how each is typed, or (`help <command>`) one
   command's params. Core answers it when it is queued and keeps it as a
-  finished task; it never goes to a minion. `connect` and `disconnect` are
+  finished task (its answer as text); it never goes to a minion. The web
+  app shows its task as the session's commands, searched by any of their
+  words, each opened to its description, usage and params (type, default,
+  range, values, when it applies), and put on the command line from there. `connect` and `disconnect` are
   core's too, in the console of a session whose connection is
   `bind-persistent`: they open and close its target's connection
   ([Connections](../channel-core-connections/#bind-persistent-connections-opening-and-closing)),
