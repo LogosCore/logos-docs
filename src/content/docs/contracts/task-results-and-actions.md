@@ -84,6 +84,7 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`screenshot`](#screenshot) | A picture of the host's screen the minion sent core: which one | The picture, in its file's Preview |
 | [`process_list`](#process_list) | The host's processes | A table of them, a tree at first: Kill, List its folder, Download |
 | [`table`](#table) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV; no actions |
+| [`media_stream`](#media_stream) (draft) | Live audio and video: the tracks, their frames as [`media`](../minion-messages/media/) items apart from the data | A player, live, then the recording; no actions |
 | [`event_sequence`](#event_sequence) | Events at their times, of types the data names, each type's fields of a field type (kept apart from the task's data) | A timeline: filtered by time and a search; updated as they come; no actions |
 
 | Action | Core gives | Needs result | Run from |
@@ -194,7 +195,8 @@ For a command with a result, core:
    [volumes'](#volumes): the generic one, their volumes appended; a
    [table's](#table): its rows appended to the first part's columns; an
    [event sequence's](#event_sequence): its events kept as records of their
-   own, apart from the data), in `seq` order.
+   own, apart from the data; a [media stream's](#media_stream): its first
+   part's tracks, its frames never data), in `seq` order.
 3. **Shows it with the result's view**, with the raw JSON a toggle away.
 
 A task keeps the result its command had when it was queued.
@@ -1349,6 +1351,93 @@ it is marked, with `totalCount`. The view reads them again when the
 task's parts or its state move. The toggle shows the parts' data as raw
 JSON, without the events.
 
+## media_stream
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Live audio and video from the minion's host: the result of a command that
+captures a screen, a webcam, a microphone or the host's sound, whatever the
+factory's command does. What the tracks are, the factory decides; core
+knows their kinds, codecs and time. The frames travel as
+[`media`](../minion-messages/media/) items, never as data: the data says
+only the tracks, on the task's first part.
+
+```cddl
+media-stream = {
+  tracks: [+ track],     ; first part
+  ? title: tstr,         ; what it is, shown above it: "Screen 1, mic"
+  ? x: { * tstr => any },
+}
+
+track = {
+  id: uint,              ; unique in the task: a media item's track
+  kind: "audio" / "video",
+  codec: "mjpeg" / "h264" / "vp8"           ; video
+       / "pcm_s16le" / "opus",              ; audio
+  ? label: tstr,         ; "Webcam", "Microphone"
+  ? width: uint, ? height: uint, ? fps: uint,          ; video
+  ? rate: uint, ? channels: uint,                      ; audio: Hz, 1 or 2
+  ? x: { * tstr => any },
+}
+```
+
+On the wire: `tracks` 1, `title` 2, `x` 3; a track's `id` 1, `kind` 2,
+`codec` 3, `label` 4, `width` 5, `height` 6, `fps` 7, `rate` 8,
+`channels` 9, `x` 10. `kind` and `codec` go by their numbers (the
+[Registry](../minion-messages/wire-format/#registry)).
+
+- **Codecs**: a minion in plain Go can send `mjpeg` (Go's JPEG encoder) and
+  `pcm_s16le`; one that has an encoder, `h264`, `vp8` or `opus`. A
+  `pcm_s16le` track says its `rate` and `channels`; a video track its
+  `width` and `height` as it starts (a frame may differ: a screen resized).
+- **One task, one stream**: a command that sends both sound and picture
+  sends two tracks; a later part with `tracks` does not fit.
+
+### Checked as it comes
+
+As every result's data is: the first part has 1 to 8 tracks, ids unique,
+each kind and codec one of the above (a codec of the other kind does not
+fit), `label` and `title` up to 120 and 200 bytes. A `media` item of a
+track the task does not have, or of a task that is not a media stream, is
+dropped and counted. Core does not decode frames: a frame its codec cannot
+read shows as a gap.
+
+### What core does
+
+- **Live**: core passes each frame to the task's viewers over a WebSocket
+  (`GET /api/v1/minion-tasks/{id}/media`, a member of the operation), as it
+  comes. A viewer who joins, or falls behind past a second's frames, gets
+  the next `key` frame of each track on: never a backlog.
+- **The recording**: core keeps every frame it took, in the recordings
+  bucket, by track and time, as a [desktop's](../minion-messages/tunnels/#recordings)
+  is kept, whether or not anyone watches. When the task ends, core
+  converts it to one MP4 (H.264 and AAC, with ffmpeg): the task's
+  Recordings tab plays it and offers it as a download, and the Storage
+  page's retention cleanups take it as they take a desktop's.
+- **Its place**: the task holds a place in the minion's [max
+  tasks](../minion-messages/tasks-and-results/#max-tasks) while it runs:
+  the minion's own work.
+- **Core adds `stop_idle`** (a duration, `1h` by default): core stops the
+  task once no viewer has watched that long (the recording goes on while
+  it runs). And **`cap`** (bytes a second, 0 for none): past it, core drops
+  frames to the next key frame. Neither carries a `num`: the minion never
+  sees them.
+
+### View
+
+The task's Data tab is a player, live while the task runs:
+
+- **The picture**: `mjpeg` frames drawn as they come, `h264` and `vp8`
+  through the browser's WebCodecs; **the sound** through Web Audio, every
+  track on the stream's clock. Each track can be muted or hidden.
+- **Above it**: the title and tracks (codec, size, rate), how late the
+  newest frame is (a link that polls shows its bursts), the frames dropped
+  by the minion and by core, and the bytes a second.
+- **Once it ends**: the recording, in the Recordings tab, as a desktop's.
+- **No actions**: core takes nothing from the frames.
+
 ## switch_connection
 
 Moves the minion to another of its build's connections: what a session's
@@ -1656,6 +1745,17 @@ before stay valid. A change that cannot be made that way is a new name
 - **Why a `url` cell is text.** A table's values are the host's, which an
   operator does not control: a link could lead their browser to any address,
   telling it who is looking. Shown as text, it is copied deliberately.
+- **Why a media stream is a result of core's.** Core plays it live,
+  records it and converts it, so it must know the tracks and codecs; a
+  factory's own shape would show nothing. The frames are not data: data
+  is checked, kept and joined, and a minute of video is past a task's 4
+  MiB.
+- **Why record always.** A live picture is gone once watched: what a
+  webcam saw at three in the morning matters the next day. A desktop is
+  recorded whatever an operator does, and so is a stream.
+- **Why core stops it when no one watches.** A stream costs the host its
+  CPU and the link its bandwidth; one forgotten in a tab would run for
+  days. An hour without a viewer stops it, as a tunnel no stream uses.
 - **Why an event sequence beside the table.** A monitor's data is no table:
   its events are of several kinds, each with its own fields (a battery's
   level and its charger's plugging), mixed in the order they happened, and

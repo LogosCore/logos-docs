@@ -115,6 +115,10 @@ mean more than one thing in Logos; their entries say which is which.
   device plugged in); a monitor sends its events until it is stopped. Not
   the event bus, nor AMQP's messages.
   [`event_sequence`](../contracts/task-results-and-actions/#event_sequence).
+- **Media stream**: A task result of live audio and video from the host,
+  tracks the factory names, their frames as `media` items; core plays it
+  live and records it.
+  [`media_stream`](../contracts/task-results-and-actions/#media_stream).
 - **Factory command**: A command its factory runs itself, never a minion:
   every session of the factory's builds has it, and no build picks it.
   [Factory Commands](../contracts/factory-commands/).
