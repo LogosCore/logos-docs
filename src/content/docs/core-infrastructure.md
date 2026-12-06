@@ -300,8 +300,10 @@ saying which (channel-core's clients).
   comes as Matroska (`/media`), which ffmpeg alone encodes: its first video
   track as H.264, its sound mixed as AAC at the bit rate core asks
   (`audio_bitrate`, by the tracks' rate and channels), silence where
-  frames are missing. Core sends it a recording and
-  stores the video it answers with; one at a time.
+  frames are missing; and maps such a recording's sound (`/audio-map`:
+  its peaks, a coarse spectrogram, its loud parts, as JSON, a second or so
+  an hour of it). Core sends it a recording and stores what it answers
+  with; one at a time of each.
 - **Configuration**: core's `GUACENC_URL` (`http://guacenc:4823`): the
   development stack sets it (empty in `.env` turns it off), and the Helm
   chart when `guacenc.enabled` (on by default; `guacenc.tmpSize` the room a

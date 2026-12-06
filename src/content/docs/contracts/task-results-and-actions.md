@@ -1433,11 +1433,28 @@ frames: a frame its codec cannot read shows as a gap.
   Recordings tab lists it with who started the task and its tracks, and
   plays it and offers it as a download once it is one (before, it neither
   plays nor downloads): a picture as a video, sound alone as an audio file
-  (`.m4a`), with the Live tab's picture of the sound around what plays: a
-  line at it, the 5 seconds before it and the 5 after, decoded by the web
-  app from the file's own index (each sample at its time in the file).
-  The Storage page's retention cleanups take it as they take a desktop's.
-  Without an encoder it stays as it was recorded.
+  (`.m4a`) in a player made to go through it.
+- **Cutting it**: an operator cuts a running stream's recording
+  (`cutMediaRecording`, the Live tab's Cut): what it holds so far ends a
+  recording of its own (its end `cut`), encoded as any, and the stream
+  records on in the next, numbered after it, from that moment. Each
+  recording's time starts at its first frame, a video track's at its
+  first key frame.
+- **The audio map**: of a recording with sound, the encoder makes a map
+  as it encodes it (or the first time the player asks, for one encoded
+  before): its peaks (a lowest and highest sample each 20 ms), a coarse
+  spectrogram (4 columns a second, 48 bands from 80 Hz to 8 kHz), and its
+  loud parts: the stretches louder than its noise there (10 dB over the
+  quietest of the frames within 15 seconds, pauses under a second within
+  one, under 0.3 s left out), each with its peak and level. Core keeps it
+  beside the video, serves it (`GET /recordings/{id}/audio-map`) and
+  deletes it with it. The player draws the whole recording from it (the
+  spectrogram, the loud parts, what the waveform shows, where it plays: a
+  click goes there), the waveform zoomed in, the loud parts marked: the
+  next and the one before (N, P), skipping the quiet between them as it
+  plays, the pace.
+- **Retention**: the Storage page's retention cleanups take it as they
+  take a desktop's. Without an encoder it stays as it was recorded.
 - **A core that restarts** opens the stream again at its next frame, from
   the task's first part, and records it anew; the recording it had ends
   as a desktop's whose core stopped.
@@ -1474,7 +1491,8 @@ The task's Live tab is a player while the task runs:
   plays it, and the picture's now is then what is heard.
 - **Above them**: the title, whether it is live, how late the newest frame
   is, the bytes a second, the frames dropped by the minion and by core,
-  and Sound on.
+  the recording core keeps now (its number, how long it has run) with Cut
+  for an operator, and Sound on.
 - **Once it ends**: the recording, in the Recordings tab, as a desktop's;
   a task opened after it ended opens on that tab.
 - **No actions**: core takes nothing from the frames.
