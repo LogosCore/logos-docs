@@ -1475,7 +1475,8 @@ The task's Live tab is a player while the task runs:
 - **Above them**: the title, whether it is live, how late the newest frame
   is, the bytes a second, the frames dropped by the minion and by core,
   and Sound on.
-- **Once it ends**: the recording, in the Recordings tab, as a desktop's.
+- **Once it ends**: the recording, in the Recordings tab, as a desktop's;
+  a task opened after it ended opens on that tab.
 - **No actions**: core takes nothing from the frames.
 
 ## switch_connection
