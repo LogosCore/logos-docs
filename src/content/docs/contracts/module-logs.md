@@ -211,7 +211,8 @@ restart is not shown twice. It can pause, clear and download, and shows a
 record's raw JSON in a side pane. A browser tab in the background stops its
 stream.
 
-Access needs `module:logs:read`, which only the app's `admin` role holds;
+Access needs `module:logs:read`, which the app's `admin` and
+`module_developer` roles hold ([Module Management](../module-management/#authorization));
 agent API keys are refused.
 
 ## Design notes

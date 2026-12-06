@@ -1480,7 +1480,8 @@ The task's Live tab is a player while the task runs:
   cannot play is said so, and stays off.
 - **The picture**: a video track's card holds its canvas, `mjpeg` frames
   drawn as they come, `h264` and `vp8` through the browser's WebCodecs
-  (from a key frame, again when it falls behind).
+  (from a key frame, again when it falls behind); it goes full screen
+  (its button, or a double-click), fit to the screen.
 - **The sound**: an audio track's card shows its level now (with its
   peak, and whether it is silent or clips), and its last 10 seconds as a
   waveform over a spectrogram, whether or not it plays. It plays through

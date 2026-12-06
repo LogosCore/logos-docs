@@ -412,6 +412,13 @@ Authorization is core's alone; modules never decide it.
 | `module:action:invoke:high` | Additionally needed for `high`-risk actions. |
 | `module:logs:read` | Live log tail ([Module Logs](../module-logs/)). |
 
+The app's `admin` role holds them all, and so does `module_developer`: a
+user's permissions (their own profile and sessions, the operations they
+are a member of) and module management, for whoever builds and runs
+modules without administering the rest (users, operations, storage). With
+single sign-on, an identity provider's role maps to it as to the others
+(`OIDC_ROLE_MAPPING`, by default `logos-module-developer`).
+
 Agent API keys are refused for all management writes, actions and the log tail,
 whatever their owner's role: managing modules is operator-only.
 
