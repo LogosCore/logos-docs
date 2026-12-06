@@ -295,7 +295,12 @@ saying which (channel-core's clients).
 - **Role**: makes a video of each desktop's recording once it ended
   ([Recordings](../contracts/minion-messages/tunnels/#recordings)), a tenth
   to a fiftieth of its size: `guacenc`, guacamole-server's own, draws it,
-  and ffmpeg encodes it as H.264 in MP4. Core sends it a recording and
+  and ffmpeg encodes it as H.264 in MP4. A [media
+  stream's](../contracts/task-results-and-actions/#media_stream) recording
+  comes as Matroska (`/media`), which ffmpeg alone encodes: its first video
+  track as H.264, its sound mixed as AAC at the bit rate core asks
+  (`audio_bitrate`, by the tracks' rate and channels), silence where
+  frames are missing. Core sends it a recording and
   stores the video it answers with; one at a time.
 - **Configuration**: core's `GUACENC_URL` (`http://guacenc:4823`): the
   development stack sets it (empty in `.env` turns it off), and the Helm
@@ -410,7 +415,7 @@ traces in SeaweedFS, Grafana) and is planned. None of it runs.
 | hocuspocus | MongoDB | MongoDB wire protocol | Wiki documents |
 | Core Server | guacd | Guacamole protocol (TCP 4822) | Desktop sessions, relayed to the web app |
 | guacd | Core Server's operational ports | RDP, VNC, SSH, Telnet | A desktop's server, through its task's port and minion |
-| Core Server | guacenc | HTTP (4823) | A desktop's recording in, its video out |
+| Core Server | guacenc | HTTP (4823) | A desktop's or a media stream's recording in, its video out |
 | Core Server | Redis | RESP | Sessions, caches, recent minion messages, stream chunks |
 | Core Server | SeaweedFS | HTTP (S3-compatible) | Object storage |
 | Core Server | SeaweedFS's master and volume servers | HTTP (9333, 8080), gRPC (19333) | The Storage page: volumes, slots, disks, adding a volume (HTTP); reclaiming space, one volume at a time (the master's gRPC) |

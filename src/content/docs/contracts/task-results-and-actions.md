@@ -84,7 +84,7 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`screenshot`](#screenshot) | A picture of the host's screen the minion sent core: which one | The picture, in its file's Preview |
 | [`process_list`](#process_list) | The host's processes | A table of them, a tree at first: Kill, List its folder, Download |
 | [`table`](#table) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV; no actions |
-| [`media_stream`](#media_stream) (draft) | Live audio and video: the tracks, their frames as [`media`](../minion-messages/media/) items apart from the data | A player, live, then the recording; no actions |
+| [`media_stream`](#media_stream) | Live audio and video: the tracks, their frames as [`media`](../minion-messages/media/) items apart from the data | A player, live, then the recording; no actions |
 | [`event_sequence`](#event_sequence) | Events at their times, of types the data names, each type's fields of a field type (kept apart from the task's data) | A timeline: filtered by time and a search; updated as they come; no actions |
 
 | Action | Core gives | Needs result | Run from |
@@ -1268,7 +1268,9 @@ The events come in parts, sent as they happen:
   connection for days) drops its oldest unsent events and says how many in
   its next part's `dropped`. How much it keeps is the factory's to say.
 - **A monitor's done part** ends the sequence, after a Cancel too; it may
-  carry the last events.
+  carry the last events. Stopped or out of time, a monitor ends `ok`, as a
+  tunnel does: that is how it ends, not a job cut short. The thing it
+  watches gone or unreadable ends it failed, `err` saying so.
 
 ### What core keeps
 
@@ -1353,10 +1355,6 @@ JSON, without the events.
 
 ## media_stream
 
-:::caution[Draft]
-An agreed design, not built yet.
-:::
-
 Live audio and video from the minion's host: the result of a command that
 captures a screen, a webcam, a microphone or the host's sound, whatever the
 factory's command does. What the tracks are, the factory decides; core
@@ -1390,8 +1388,10 @@ On the wire: `tracks` 1, `title` 2, `x` 3; a track's `id` 1, `kind` 2,
 
 - **Codecs**: a minion in plain Go can send `mjpeg` (Go's JPEG encoder) and
   `pcm_s16le`; one that has an encoder, `h264`, `vp8` or `opus`. A
-  `pcm_s16le` track says its `rate` and `channels`; a video track its
-  `width` and `height` as it starts (a frame may differ: a screen resized).
+  `pcm_s16le` track says its `rate` (8000 to 192000 Hz) and `channels` (1
+  or 2); an `opus` track's are 48000 Hz and 1 or 2 (1 when it says none);
+  a video track may say its `width` and `height` as it starts (a frame may
+  differ: a screen resized), and its `fps`.
 - **One task, one stream**: a command that sends both sound and picture
   sends two tracks; a later part with `tracks` does not fit.
 
@@ -1399,42 +1399,82 @@ On the wire: `tracks` 1, `title` 2, `x` 3; a track's `id` 1, `kind` 2,
 
 As every result's data is: the first part has 1 to 8 tracks, ids unique,
 each kind and codec one of the above (a codec of the other kind does not
-fit), `label` and `title` up to 120 and 200 bytes. A `media` item of a
-track the task does not have, or of a task that is not a media stream, is
-dropped and counted. Core does not decode frames: a frame its codec cannot
-read shows as a gap.
+fit), a video's size 8192 pixels a side at most, an audio track with no
+size or frame rate and a video track with no rate or channels, `label`
+and `title` up to 120 and 200 bytes. A data that does not fit opens no
+stream: its frames are dropped. A frame of a track the stream does not
+have is dropped and counted (as core's drops); one of a task with no
+stream (not a media stream, or ended), dropped. Core does not decode
+frames: a frame its codec cannot read shows as a gap.
 
 ### What core does
 
 - **Live**: core passes each frame to the task's viewers over a WebSocket
   (`GET /api/v1/minion-tasks/{id}/media`, a member of the operation), as it
-  comes. A viewer who joins, or falls behind past a second's frames, gets
-  the next `key` frame of each track on: never a backlog.
+  comes. Core's text frames are JSON: the head first (`title`, `tracks`),
+  then `stats` each second (frames and bytes taken, the frames dropped by
+  the minion and by core, the bytes of the last second, and how late the
+  newest frame came, `lagMs`, past the earliest the stream's clock
+  allows), and `end` (how the task ended) last. Its binary frames are the
+  tracks' frames: the track (4 bytes, big-endian), the time (8), a flags
+  byte (1: key) and the payload. A viewer who joins, or falls 256 frames
+  behind, gets each track from its next `key` frame on: never a backlog. A
+  task with no stream to watch (its tracks not come yet) closes the socket
+  with 4000.
 - **The recording**: core keeps every frame it took, in the recordings
   bucket, by track and time, as a [desktop's](../minion-messages/tunnels/#recordings)
-  is kept, whether or not anyone watches. When the task ends, core
-  converts it to one MP4 (H.264 and AAC, with ffmpeg): the task's
-  Recordings tab plays it and offers it as a download, and the Storage
-  page's retention cleanups take it as they take a desktop's.
+  is kept, whether or not anyone watches. When the task ends, core muxes
+  the frames as Matroska and the [encoder](../../core-infrastructure/#guacenc--recording-videos-optional)
+  makes one MP4 of it: the first video track as H.264, the audio tracks
+  mixed as AAC, at a bit rate by their rate and channels (24 kb/s a
+  channel at 16 kHz or under, 32 at 24 kHz, 64 above). Each frame keeps
+  its time: where frames are missing (dropped, a link that stalled),
+  silence fills theirs, so the sound after them does not come early. The task's
+  Recordings tab lists it with who started the task and its tracks, and
+  plays it and offers it as a download once it is one (before, it neither
+  plays nor downloads): a picture as a video, sound alone as an audio file
+  (`.m4a`), with the Live tab's picture of the sound around what plays: a
+  line at it, the 5 seconds before it and the 5 after, decoded by the web
+  app from the file's own index (each sample at its time in the file).
+  The Storage page's retention cleanups take it as they take a desktop's.
+  Without an encoder it stays as it was recorded.
+- **A core that restarts** opens the stream again at its next frame, from
+  the task's first part, and records it anew; the recording it had ends
+  as a desktop's whose core stopped.
 - **Its place**: the task holds a place in the minion's [max
   tasks](../minion-messages/tasks-and-results/#max-tasks) while it runs:
   the minion's own work.
-- **Core adds `stop_idle`** (a duration, `1h` by default): core stops the
-  task once no viewer has watched that long (the recording goes on while
-  it runs). And **`cap`** (bytes a second, 0 for none): past it, core drops
-  frames to the next key frame. Neither carries a `num`: the minion never
-  sees them.
+- **Core adds `stop_idle`** (a duration, `1h` by default, `0s` never) to
+  every command of the result: core stops the task once no viewer has
+  watched that long (the recording goes on while it runs). And **`cap`**
+  (bytes a second, 0 for none): past it, core drops a track's frames to
+  its next key frame. Neither carries a `num`, so the minion never sees
+  them, and a build schema that declares one is refused. A stream whose
+  task ended another way (its session closed) ends once two minutes
+  passed with no frame.
 
 ### View
 
-The task's Data tab is a player, live while the task runs:
+The task's Live tab is a player while the task runs:
 
-- **The picture**: `mjpeg` frames drawn as they come, `h264` and `vp8`
-  through the browser's WebCodecs; **the sound** through Web Audio, every
-  track on the stream's clock. Each track can be muted or hidden.
-- **Above it**: the title and tracks (codec, size, rate), how late the
-  newest frame is (a link that polls shows its bursts), the frames dropped
-  by the minion and by core, and the bytes a second.
+- **A card each track**, in the stream's order, headed by the track (its
+  label, codec, size or rate), which turns it on or off: off, the card is
+  that line alone and nothing of the track plays; a codec the browser
+  cannot play is said so, and stays off.
+- **The picture**: a video track's card holds its canvas, `mjpeg` frames
+  drawn as they come, `h264` and `vp8` through the browser's WebCodecs
+  (from a key frame, again when it falls behind).
+- **The sound**: an audio track's card shows its level now (with its
+  peak, and whether it is silent or clips), and its last 10 seconds as a
+  waveform over a spectrogram, whether or not it plays. It plays through
+  Web Audio (`pcm_s16le` as it is, `opus` through WebCodecs), queued just
+  ahead of now, so a burst from a link that polls plays at once rather
+  than lagging (over a second queued, it starts again from the newest).
+  The sound starts off (a browser plays none before a click): Sound on
+  plays it, and the picture's now is then what is heard.
+- **Above them**: the title, whether it is live, how late the newest frame
+  is, the bytes a second, the frames dropped by the minion and by core,
+  and Sound on.
 - **Once it ends**: the recording, in the Recordings tab, as a desktop's.
 - **No actions**: core takes nothing from the frames.
 

@@ -2,10 +2,6 @@
 title: "Media"
 ---
 
-:::caution[Draft]
-An agreed design, not built yet.
-:::
-
 Live audio and video from the minion's host: a screen, a webcam, a
 microphone, the system's sound, whatever a factory's command captures. The
 command's result is [`media_stream`](../../task-results-and-actions/#media_stream):
@@ -40,7 +36,7 @@ media = {
 }
 ```
 
-- **A frame a payload**, in its track's codec: a JPEG picture (`mjpeg`), an
+- **A frame a payload** (1 byte to 4 MiB), in its track's codec: a JPEG picture (`mjpeg`), an
   H.264 access unit in Annex B form (`h264`), a VP8 frame (`vp8`), an Opus
   packet (`opus`), or a run of interleaved 16-bit little-endian samples
   (`pcm_s16le`, 20 to 100 ms of them). A frame that does not fit the
@@ -56,10 +52,14 @@ media = {
 ## Sending
 
 - **The tracks first.** The minion sends the task's first result part,
-  with the tracks, before any `media` item of the task; core drops a frame
-  of a track it does not know.
-- **Within the message.** Frames share a message with everything else, after
-  the task's result parts and acks; `media` items may be [packed](../wire-format/#compression),
+  with the tracks, before any `media` item of the task, in the same message
+  or an earlier one; core drops a frame of a stream it has not opened, or
+  of a track it does not have. A `media` item that does not read is
+  answered `bad_message`; any other is never answered.
+- **Within the message.** Frames share a message with everything else: a
+  task's frames after its first part (in that message or an earlier one),
+  and before its done part, which ends the stream (core drops a frame
+  after it); `media` items may be [packed](../wire-format/#compression),
   though compressed codecs gain nothing.
 - **Dropping, not stalling.** A minion with more frames waiting than its
   connection carries drops the oldest of a track, back to its next `key`
@@ -67,9 +67,11 @@ media = {
   media goes on at the pace of the host, never of the link: over a
   connection that polls, it comes in bursts, a check-in each.
 - **Ending.** A `cancel` ends the stream: the minion stops capturing, sends
-  what waits if it fits, and the task's done part. A source that goes
-  away (a webcam unplugged) ends the task the same way, its `err` saying
-  so.
+  what waits if it fits, and the task's done part, `ok` (a stream runs
+  until stopped, as a tunnel does, so Stop, or core's own after
+  `stop_idle`, is how it ends, not a failure). A source that goes away (a
+  webcam unplugged) ends the task the same way but failed, its `err`
+  saying so.
 - **Pace.** A connection's limits are the command's: its params (a frame
   rate, a size, a JPEG quality, a bit rate) say how much a stream sends.
   Core caps a stream at `cap` bytes a second, as a tunnel's: past it, core

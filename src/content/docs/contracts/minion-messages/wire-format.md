@@ -367,7 +367,7 @@ given in its CDDL on the page that defines it.
 | | | 29 | [`delegate`](../delegation/#the-item) |
 | | | 30 | [`packed`](#compression) |
 | | | 31 | [`connection_update`](../sessions/#refreshing-the-connections) |
-| | | 32 | [`media`](../media/#the-item) (draft) |
+| | | 32 | [`media`](../media/#the-item) |
 
 **The message**: `v` 0, `id` 1, `re` 2, `items` 3, and core's `at` 4, as [above](#message).
 
@@ -399,8 +399,8 @@ keys](../sessions/#stage), and the data of each of core's
 | Delegate steps | sync 1, reply 2, call 3, open 4, answer 5, frame 6, close 7 | [Delegation](../delegation/#the-item) |
 | Delegate close reasons | closed 1, no such connection 2, task ended 3 | [Delegation](../delegation/#the-item) |
 | Compression algorithms (`alg`) | deflate 1 | [Compression](#compression) |
-| Media track kinds (draft) | `audio` 1, `video` 2 | [`media_stream`](../../task-results-and-actions/#media_stream) |
-| Media codecs (draft) | `mjpeg` 1, `h264` 2, `vp8` 3, `pcm_s16le` 4, `opus` 5 | [`media_stream`](../../task-results-and-actions/#media_stream) |
+| Media track kinds | `audio` 1, `video` 2 | [`media_stream`](../../task-results-and-actions/#media_stream) |
+| Media codecs | `mjpeg` 1, `h264` 2, `vp8` 3, `pcm_s16le` 4, `opus` 5 | [`media_stream`](../../task-results-and-actions/#media_stream) |
 
 A value a receiver does not know is taken and shown by its number (core
 reads an entry type it does not know as `other`).
