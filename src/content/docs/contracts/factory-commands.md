@@ -68,10 +68,11 @@ schema](../minion-build/#the-build-schema), in a list of their own:
   against), whatever the build's target, commands and schema version. Core
   runs one on an instance whose schema declares it.
 - **One id, one command.** The latest schema refuses a factory command
-  whose `id` one of its commands has, legacy ones included, and a session
-  runs the commands of its factory kind's latest schema alone: a build
-  whose command has left the schema cannot run it, and its sessions have
-  the factory command of that `id`.
+  whose `id` one of its commands has, legacy ones included. A session's
+  commands are those of the schema its build was built with
+  ([Build records](../minion-build/#build-records-and-minions)): a factory
+  command of the latest schema whose `id` one of them has is not the
+  session's.
 - **Nothing a command has for its minion**: no `op`, `targets`, `default`,
   `required`, `legacy`, `kinds`, `opens`, `serves`, `action`, `composite` or
   `uses`.
@@ -343,7 +344,9 @@ Core offers a queued task to the registered instances of the session's
 build's factory kind whose schema declares the command, never to another
 module's, one after another, as it offers builds ([Choosing an
 instance](../minion-build/#choosing-an-instance)), the one that runs the
-fewest tasks first:
+fewest tasks first. The tasks of a build pinned to a [development
+instance](../module-lifecycle/#moduleregister) go to that instance alone, and
+no other build's go to one:
 
 - **`busy`, or no answer within 10 seconds**: core passes the instance over
   and tries the next.

@@ -160,6 +160,13 @@ Request:
   send one. An invalid schema, or one from another type, fails the
   registration with `validation_failed`; a registration without one clears the
   stored schema.
+- `dev` is optional, for factories: `true` registers a **development
+  instance**, which core gives only the builds
+  [pinned](../minion-build/#choosing-an-instance) to it, never one any
+  instance may take, and only the factory work (factory commands, composite
+  commands' calls) of those builds' sessions. Only a module of type
+  `factory` may send it (`validation_failed` otherwise); a registration
+  without it is not one.
 - `distribution` is optional, for channels that distribute files: the
   [params of the strategies](../file-distribution/#declaring-it) they
   distribute by. Only a module of type `channel` may send one. An invalid
@@ -168,9 +175,9 @@ Request:
   and the instance no longer distributes. One registered starts the
   instance's [`distribution.sync`](../file-distribution/#distributionsync).
 - Other top-level fields are type-specific declarations, like `connection`
-  and `distribution` for channels and `build` for factories. The Go SDK adds
-  them with `lifecycle.WithRegisterField` (channel-core adds the channels',
-  factory-core `build`);
+  and `distribution` for channels and `build` and `dev` for factories. The Go
+  SDK adds them with `lifecycle.WithRegisterField` (channel-core adds the
+  channels', factory-core `build`, and `dev` with `Config.Dev`);
   the SDK's own keys are reserved: `module_type`, `module_name`, `instance`,
   `version`, `rpc_queue`, `description`, `icon`, `icon_light`, `management` and
   `applied_revision`. The SDK sends `Identity.Icon` as `icon` and

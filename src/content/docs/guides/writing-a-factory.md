@@ -92,6 +92,7 @@ an error only for an invalid config, at once.
 | `Config` | The module session ([With the Go SDKs](../../implementing-a-module/#with-the-go-sdks)): `AMQPURL`, `Identity` (module type `factory` by default, any other refused), `Management`, `Logs`, `Handlers` (which may not take `factory.build` or `factory.build.cancel`). |
 | `Build` | The build schema. Required; checked as core checks it (`protocol.ValidateBuildSchema`). |
 | `Builder` | Builds the minions. Required. |
+| `Dev` | Registers a development instance: core gives it only the builds pinned to it, never an Auto one, and only those builds' factory commands and composite calls ([Registration](../../contracts/module-lifecycle/#moduleregister)). |
 | `MaxConcurrentBuilds` | Builds at once, 1 by default, and where the live `max_concurrent_builds` property starts. A `factory.build` past it gets `busy`. |
 | `CoreURL` | Core's base URL, `http(s)://host[:port]`: core itself or its front. Required: a build's files and its artifact go through core (the links a request carries are paths on it), and a translating factory's link opens there. |
 | `HTTPClient` | For those transfers. By default module-core's `coretls.Client()`, which trusts core as the environment says ([How modules reach core](../../core-infrastructure/#how-modules-reach-core)). It needs no timeout: each transfer ends with its build's deadline. |

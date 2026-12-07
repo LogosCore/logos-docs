@@ -205,9 +205,17 @@ A target:
 - A command's `targets` name only targets of the schema, once each.
 - Labels are up to 120 characters and descriptions up to 1,000, as in a
   management manifest.
-- Like the connection schema, the build schema belongs to the **factory kind**
-  (`module_name`). Core uses the kind's **latest** schema: the highest
-  `version` any instance declared, from its most recent registration.
+- The build schema belongs to the **factory kind** (`module_name`), and each
+  instance declares its own: two releases of a factory can declare
+  different schemas under one `version`. The kind's **latest** schema, the
+  one the build form and core's checks of a new build follow, is a
+  registered instance's (a stopped one's only when none is registered), one
+  that is not a [development instance](../module-lifecycle/#moduleregister)
+  (only when none other is), the highest `version`, then the newest
+  factory version (semver; one that is not, such as `dev`, last), then the
+  first instance id. A build keeps
+  the schema of the instance that took it
+  ([Build records](#build-records-and-minions)).
 
 Limits: 32 targets, 64 fields per target (shared ones included), 1 to 16
 platforms per target, 1 to 16 channel kinds with 1 to 16 versions each, 32
@@ -745,7 +753,9 @@ latest schema:
   settings follow that kind's fields in the connection schema, and its values
   the connection parameters the factory declares for that channel kind and
   connection kind, by the same rules;
-- a live instance of the kind declares that latest `version`.
+- a live instance of the kind declares that latest `version`, and one of
+  them can build it by its own schema: the request passes that
+  instance's check too (an older release lacks a command the build has).
 
 A value of `null`, `""` or `[]` leaves its field unset. Defaults are then
 filled in, as in an endpoint export: the factory and the build record get
@@ -758,15 +768,35 @@ would send, so a build it queues is one the factory takes.
 Core offers a queued build to the registered instances of its kind that
 declare the build's schema version (the latest when the build was made), one
 after another, starting at a different instance each time so builds spread
-out:
+out. Each gets the request its own schema makes (with its minion config,
+for one that reads one), and only a request its own schema takes, by the
+factory's check (`ValidateBuildRequest`):
 
+- an instance whose schema does not take the request (it lacks a command
+  the build has, say) is passed over, and core tries the next one;
 - an instance that replies `busy`, does not answer within 10 seconds, or
   replies without accepting (`accepted` false, or another `build_id`) is
-  passed over, and core tries the next one;
+  passed over too;
 - an instance that replies with any other error (`validation_failed`,
-  `unsupported_version`, …) refused the build, and core fails it (`refused`);
+  `unsupported_version`, …) refused the build, and core tries the next one.
+  When every instance offered it refused it and none was busy or silent,
+  core fails it (`refused`), each one's reason in the error, on the last
+  that refused it, with the request it refused;
 - when no instance takes it, the build stays `QUEUED`, and core offers it again
-  on its next pass, every 2 seconds;
+  on its next pass, every 2 seconds. A build that times out so says why the
+  instances passed it over;
+- when no instance's schema makes its minion config, core fails it
+  (`minion_config`);
+- a build **pinned** to an instance (the operator picked it; Auto is the
+  default) follows that instance's own schema, whatever the kind's (a
+  development instance's new commands), and is offered there alone. Core
+  refuses it as it is made unless that instance runs; queued, it waits
+  while the instance does not run (a timeout says so), and fails
+  (`schema_changed`) once the instance declares another schema version;
+- a **development instance** (it registered with `dev`) takes only the
+  builds pinned to it: an Auto build is never offered there. With
+  development instances alone running, core refuses an Auto build as it
+  is made, and one queued waits;
 - when no registered instance declares the build's schema version any more,
   and the kind's latest schema is another version, core fails the build
   (`schema_changed`): build it again against the current schema. Under the
@@ -887,8 +917,8 @@ invalid one) does not stop the build; it shows as a single step, "Build".
 
 Or the factory replies with an error: `validation_failed` (also for a deadline
 already past), `busy`, or `unsupported_version` (the request's `schema_version`
-is not the one this instance declares). After `busy` core tries another
-instance; any other error fails the build (see
+is not the one this instance declares). After any of them core tries
+another instance; a build every instance refused fails (see
 [Choosing an instance](#choosing-an-instance)).
 A repeated request for a build it already accepted is accepted again, with the
 same plan, and never builds twice; for one that finished, the factory sends its
@@ -1084,7 +1114,8 @@ yet. Check artifact runs from the result to the end of the check.
 
 Core keeps a **build record** for every build: who started it, when and what
 for (its description), the factory kind, instance and version,
-`schema_version`, target, platform, values (`file` values as build file ids),
+`schema_version` and the schema that instance declared (kept once, however
+many builds name it), target, platform, values (`file` values as build file ids),
 its commands, the connection settings as copied with the operators'
 descriptions of them, the factory's plan and step reports, the state, who
 cancelled it, and the result: artifact, warnings and log, or the error. It
@@ -1096,6 +1127,18 @@ A successful build creates the **minion**: identified by `build_id`, with its
 factory kind, target, platform, who built it, and its build's commands as what
 it can do, and core holds its keys. A failed or
 cancelled build creates none, and its build id is never used again.
+
+**A build keeps its instance's schema.** Its sessions follow it: their
+commands and each one's params, `help`, and the names of the factory's
+connection values. A later release of the factory that changes a
+command's params, or drops it, does not reach the minions built before.
+What the factory's instances run themselves follows the kind's latest
+schema: its [factory commands](../factory-commands/), and its composite
+commands without an `op` ([Task Outsourcing](../task-outsourcing/)); for a
+build pinned to a development instance, that instance's, which runs them
+alone, while no other instance runs a development instance's builds' work
+or it the work of any other build. A build kept from before builds named
+their schema follows the latest.
 
 **Every build is a new minion.** Building again from a record opens the build
 form filled in from it, so every earlier build is the template for the next:
@@ -1175,9 +1218,9 @@ factory's codes:
 
 | Code | When |
 |---|---|
-| `timeout` | No instance took the build within the build timeout, or its result had not arrived by the deadline. |
+| `timeout` | No instance took the build within the build timeout (the error says why they passed it over), or its result had not arrived by the deadline. |
 | `factory_lost` | The instance building it is no longer registered: it deregistered, was declared dead, or was blocked. |
-| `refused` | The instance offered the build answered with an error other than `busy`. |
+| `refused` | Every instance offered the build answered with an error other than `busy`, and none was busy or silent: each one's reason is in the error. |
 | `schema_changed` | No registered instance declares the build's schema version any more, and the factory kind's latest schema is another version. |
 | `artifact_too_large` | The result reports an artifact larger than the `max_size` the instance was given. The upload is deleted. |
 | `artifact_mismatch` | The artifact the result reports is not in the store, differs in size or SHA-256, or could not be read to check it until an hour past the deadline. |
@@ -1199,7 +1242,11 @@ Core's settings for builds:
 **Builds** lists an operation's builds, newest first and live while they run,
 with search and filters by state and factory. **New build** opens the build
 form, made from the factory's schema: what to build (description, target,
-platform), the commands as two lists, available and selected, with the
+platform), the instance to build it (Auto, or a running instance, each with
+its version, whether it is a development instance, its schema version where
+it is another, and the picked commands it lacks; picking one whose schema
+differs makes the form its schema's, carrying over what it has, and a build
+made again keeps its pin while that instance runs), the commands as two lists, available and selected, with the
 required ones fixed in place, the build parameters in the factory's groups,
 and the connections; a JSON tab edits the same build as JSON. A build opens on
 its **Pipeline** while it is queued or running, or when it failed or was
@@ -1223,7 +1270,8 @@ its builds' Overview (`BuildSchema.errorCodes`).
 The API is GraphQL: the queries `factoryKinds`, `buildFiles`, `builds` (paged,
 with the same search and filters), `build` (its `request` is the
 `factory.build` request as sent, JSON text) and `minions`, and the mutations
-`createBuild` (problems by place in the error's `extensions.problems`),
+`createBuild` (problems by place in the error's `extensions.problems`; its
+`instance` pins the build, `FactoryKind.instances` lists what it may name),
 `cancelBuild`, `deleteBuild`, `deleteBuildArtifact` and `deleteBuildFile`. Bytes go over REST:
 `POST /api/v1/build-files` uploads a build file (multipart: `operationId` and
 `file`; 413 when it is too large), and `GET /api/v1/builds/{id}/artifact`
@@ -1231,6 +1279,18 @@ downloads an artifact.
 
 ## Design notes
 
+- **A build keeps the schema it was built with.** Instances of one kind can
+  run different releases at once, during a rolling upgrade or for good,
+  and declare different schemas under one `version` when a release adds
+  commands or fixes params. The kind's latest schema for every session gave
+  a minion params its code does not read, and took away commands it has;
+  the most recent registration's for the latest swapped it with every
+  restart. A build's schema is kept once by a hash of it: a release's
+  builds share one.
+- **An instance is offered what it can build.** An offer to an instance
+  without a command the build has was refused, and the refusal failed the
+  build while another instance could have built it. Core runs each
+  instance's own check first, and a refusal passes the build on.
 - **Legacy, not an alias.** A renamed command could have been an alias, its
   old `id` read as the new one, or a migration, rewriting the builds that
   name it. Either makes one number mean two things or rewrites what a

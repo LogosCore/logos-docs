@@ -390,7 +390,9 @@ A download's end, with the file its task got:
 Core calls an instance of the build's own factory kind, never another
 module's: a registered one whose schema declares the command composite,
 whatever schema version the build was made with, and of those the one with
-the fewest calls waiting.
+the fewest calls waiting. A build pinned to a [development
+instance](../module-lifecycle/#moduleregister) has its calls on that
+instance alone; no other build's go to one.
 
 - **`busy`**: the instance has as many decisions at once as it takes. Core
   calls another, or the same one a moment later.
