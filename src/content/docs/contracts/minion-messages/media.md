@@ -31,16 +31,28 @@ media = {
   2: uint,              ; track: its id in the task's tracks
   3: uint,              ; ts: milliseconds from the stream's start
   ? 4: bool,            ; key: a frame that decodes alone
-  5: bstr,              ; payload: the frame, in its track's codec
+  5: bstr,              ; payload: the frame, or a part of it, in its track's codec
   ? 6: uint,            ; dropped: frames of the track dropped before it
+  ? 7: uint,            ; offset: where a part's bytes go in its frame
+  ? 8: uint,            ; size: a frame in parts: its whole size, on each part
 }
 ```
 
-- **A frame a payload** (1 byte to 4 MiB), in its track's codec: a JPEG picture (`mjpeg`), an
-  H.264 access unit in Annex B form (`h264`), a VP8 frame (`vp8`), an Opus
-  packet (`opus`), or a run of interleaved 16-bit little-endian samples
-  (`pcm_s16le`, 20 to 100 ms of them). A frame that does not fit the
-  connection's message goes in no item: the minion drops it.
+- **A frame** (1 byte to 4 MiB), in its track's codec: a JPEG picture
+  (`mjpeg`), an H.264 access unit in Annex B form (`h264`), a VP8 frame
+  (`vp8`), an Opus packet (`opus`), or a run of interleaved 16-bit
+  little-endian samples (`pcm_s16le`, 20 to 100 ms of them). A frame that
+  fits the message goes whole, in one item, with no `offset` or `size`.
+- **A frame in parts.** One that does not fit the message's room goes in
+  parts, each an item: its payload a run of the frame's bytes (1 byte at
+  least), `offset` where the run starts, `size` the whole frame's on every
+  part, and the frame's `track`, `ts` and `key` on each. Parts may go in
+  different messages and come in any order, each once; core puts the frame
+  together and passes on only a whole one. A frame over 4 MiB goes in no
+  item: the minion drops it.
+- **A count alone.** An item with no payload carries `dropped` alone (1 at
+  least; no `offset`, `size` or `key`): the frames of the track the minion
+  dropped while none went to carry the count.
 - **Time** is the stream's own: `ts` counts from the minion's first frame
   of the task, every track on one clock, so core plays them together.
 - **`key`**: a frame that decodes without those before it (every `mjpeg`
@@ -63,9 +75,19 @@ media = {
   though compressed codecs gain nothing.
 - **Dropping, not stalling.** A minion with more frames waiting than its
   connection carries drops the oldest of a track, back to its next `key`
-  frame (audio, any), and counts them in the next frame's `dropped`. Live
+  frame (audio, any), and counts them in the next item's `dropped`. Live
   media goes on at the pace of the host, never of the link: over a
-  connection that polls, it comes in bursts, a check-in each.
+  connection that polls, it comes in bursts, a check-in each. A frame
+  already part sent is not dropped by the minion.
+- **Every drop counted.** While a track's frames are dropped and none goes,
+  the minion sends its count alone, an item with no payload, at most once a
+  second a track: core shows a stream that drops all it captures as
+  dropping, not as silent.
+- **Parts that do not all come.** A message lost on the way loses its parts
+  too. Core drops a frame it has only some parts of once a later frame of
+  its track is whole, or once 10 seconds passed since its first part, and
+  counts it as dropped by core; it keeps 16 MiB of a stream's unfinished
+  frames at most, the oldest dropped past it.
 - **Ending.** A `cancel` ends the stream: the minion stops capturing, sends
   what waits if it fits, and the task's done part, `ok` (a stream runs
   until stopped, as a tunnel does, so Stop, or core's own after
@@ -85,6 +107,12 @@ media = {
   Live media wants the newest frame; a lost one is skipped, not sent
   again. Neither chunks nor tunnel data (offsets, windows, every byte)
   drop.
+- **Why parts, not a bigger message.** A message's size bounds what every
+  hop carries at once: a channel's request bodies, a proxy in front of it,
+  a minion's buffers. A frame's size has no such bound (a screen of several
+  monitors at full scale), so a frame is cut to the message rather than the
+  message raised to the frame. Parts are not sent again, as frames are not:
+  a lost part loses its frame.
 - **Why frames, not a container.** Core relays, records and converts by
   track and time; a frame each item lets it drop, join late and mix
   tracks without parsing a container, and lets a minion send the simplest
