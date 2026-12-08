@@ -57,9 +57,20 @@ of the minion's to go on any moment, it says so in its reply: **`poll`**,
 come back within `within`, sooner than the schedule. It holds for that one
 wait; the next reply says it again while it still applies. Core sends it
 through the sync call only (over a persistent connection it pushes
-instead) and today when a [stream](../file-transfers/#streaming-a-file) the
-minion holds has its downloader or uploader there: within a second. A
-minion that does not know `poll` answers `unknown_item` and keeps its
+instead), when something of the minion's may go on any moment:
+
+- a [stream](../file-transfers/#streaming-a-file) it holds has its
+  downloader or uploader there: within a second;
+- a [tunnel](../tunnels/)'s items go: at once while they go; with a stream
+  open, 250 ms while bytes went in the last 5 seconds, slower as it stays
+  quiet (a second after 10 seconds); a second with no stream open;
+- a [composite](../../task-outsourcing/) task's decision is pending: within
+  a second;
+- what core has for a [delegate](../delegation/) did not fit the reply (at
+  once), or a step of its waits for its answer (within a second);
+- the reply could not carry all core had for it (at once).
+
+A minion that does not know `poll` answers `unknown_item` and keeps its
 schedule.
 
 ## Asking for tasks
@@ -134,11 +145,13 @@ max_tasks = {
   it. Not a task: a task would wait for a free slot (the very limit it
   changes), and after a limit of 0 none could reach the minion again. Core
   sends it only to a minion whose build's factory declares `max_tasks`.
-- **5 messages at most.** A minion that takes it says so in its very next
+- **5 tries at most.** A minion that takes it says so in its very next
   message; one that never does (one that does not know the item answers
   `unknown_item`, which names the item only by its place in a message core
-  no longer has) is sent it 5 times, then no more: the session says the
-  minion did not take it. Setting it again, or the minion saying a limit
+  no longer has) is sent it in 5 round trips, then no more: the session
+  says the minion did not take it. A try counts once its message got
+  across, and once a round trip: messages core pushes before the minion
+  speaks again count one. Setting it again, or the minion saying a limit
   (a `rehello`), tries again.
 - **Minion → core: the limit it has**, in its next message (at once, not
   on its schedule) after core's, and whenever it changes on its own. Core
@@ -298,7 +311,13 @@ the task ends; a task not sent yet is cancelled in core at once and never
 goes out. The minion stops the task and still sends a final `result`
 (`done`). A `cancel` for a task the minion does not have gets an `err`
 `unknown_task` naming it (`task`), and core ends it cancelled: a minion that
-lost a task (it restarted) does not leave it stopping for good. Core also
+lost a task (it restarted) does not leave it stopping for good. A task
+still unacknowledged after 3 cancels that got across (one a round trip)
+most likely never reached the minion: core ends it cancelled. Either end is
+core's own word: a done part the minion sends after it (its reply to the
+first was lost) still says how the task ended, and is kept. A minion that
+answers a cancel for a task whose end core has not had yet acks it (it has
+the task), and sends its done part again. Core also
 asks on its own when a minion may have lost tasks ([Tasks the minion
 lost](#tasks-the-minion-lost)). A task whose
 parts said a `ctx` gets it on its `cancel`, and one whose parts did not gets
@@ -334,9 +353,10 @@ with a `reack` naming the tasks it thinks the minion runs:
   under its session there: the commands of a channel acting as the minion
   ran inside the connection that went.
 
-It goes once, in core's next message to the minion (the reply to the
-message that brought the minion back, or a push), as many tasks as the
-message has room for and the rest in the next. The minion answers in its
+It goes once, in core's next message to the minion that gets across (the
+reply to the message that brought the minion back, or a push; one that
+failed, or that its codec wrote only part of, leaves it for the next), as
+many tasks as the message has room for and the rest in the next. The minion answers in its
 next message:
 
 - an **`ack`** naming those it has: running, or ended with an end core has

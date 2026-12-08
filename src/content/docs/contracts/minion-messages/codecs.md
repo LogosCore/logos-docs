@@ -125,8 +125,11 @@ over](#the-factory-link)).
   too: a `file_download`'s `xfer` is `{"$b": …}` there), a task's `args`
   (a file offer, a credential). There an object whose names are all
   numbers in decimal is a map with numbered keys, and any other a map with
-  text keys: a factory's own maps use names that are not all numbers. A
-  reader takes `{"$b": …}` wherever bytes go, open or not.
+  text keys: a factory's own maps use names that are not all numbers.
+  Below a map with text keys (inside an `x`, or under an object of text
+  names) every object has text keys, whatever its names: `{"ports": {"80":
+  "http"}}` in an `x` keeps `"80"` as text. A reader takes `{"$b": …}`
+  wherever bytes go, open or not.
 - **Written compact**: UTF-8, no byte order mark, no whitespace; a reader
   accepts whitespace.
 - **The same limits**: 256 items, 65 536 elements, 16 levels, and the
@@ -146,17 +149,20 @@ Sizes, plaintext (sealing adds the same 51 to 66 bytes to either):
 | Message | CBOR | JSON |
 |---|---|---|
 | a check-in asking for tasks | 28 B | 58 B |
-| a reply with two tasks | 77 B | 151 B |
+| a reply with two tasks | 87 B | 171 B |
 | an ack and a result with 17 bytes of output | 91 B | 181 B |
 | a 64 KiB chunk | 65 592 B | 87 487 B (+33 %) |
 | a 512 KiB chunk | 524 344 B | 699 155 B (+33 %) |
 
 Core writes a JSON minion's messages itself. It plans them in CBOR within
 three quarters of the connection (bytes are a third larger as base64), and
-checks the JSON as it writes it: a message past the connection goes with half
-its items, the rest waiting for the next. A minion keeps its own within it
-too: a 512 KiB chunk fits the protocol's 768 KiB as JSON; a connection that
-carries less needs smaller chunks, as it does in CBOR.
+checks the JSON as it writes it: a message past the connection, or holding a
+value JSON has no form for (an integer past ±(2⁵³ − 1)), goes with half its
+items, the rest waiting for the next. A task that does not go even alone ends
+failed, saying why, and what follows it goes on; another item that does not
+go alone fails its exchange. A minion keeps its own messages within the
+connection too: a 512 KiB chunk fits the protocol's 768 KiB as JSON; a
+connection that carries less needs smaller chunks, as it does in CBOR.
 
 **Packed under JSON.** A packed item's data is the item's JSON text,
 deflated, and as a byte string it travels as base64. Base64 inside the
@@ -262,15 +268,20 @@ Core fills each message it sends a minion to the connection's room. For a
 codec it writes itself it counts the bytes; for a factory's it plans by the
 declaration: a message of `n` bytes, in the form core hands over, comes back
 at most `n × growth / 100 + overhead`, kept within the connection's
-`max_message` (and the protocol's 768 KiB). An XML envelope with base64
+`max_message` (and the protocol's 768 KiB). Under a factory's suite, what
+core's envelope writes keeps to `(max_message − overhead) × 100 / growth`,
+so the suite's bytes fit; whatever the factory answers is held to
+`max_message` as well. An XML envelope with base64
 bytes might declare `growth` 250 and `overhead` 200. The form is unpacked
 when the factory translates the envelope, so `growth` bounds its bytes
 before any packing of its own: packing only takes them under the bound.
 
-- **An answer past its bound** is not sent: core sends the message again
-  with half its items (the rest wait for the next), and logs that the codec
-  outgrew its declaration. A message of one item still past it is not sent:
-  its exchange fails as when the factory does not answer.
+- **An answer past its bound**, or past the connection, is not sent: core
+  sends the message again with half its items (the rest wait for the next),
+  and logs that the codec outgrew its declaration. A task still past it
+  alone ends failed, too large for the connection, and what follows it goes
+  on; another item still past it alone is not sent: its exchange fails as
+  when the factory does not answer.
 - **Inbound**, the message as the factory hands it to core is held to the
   protocol's limits; how large it was on the wire is the channel's.
 
@@ -287,7 +298,19 @@ call waiting:
 | a reply already kept for a message seen again | sends it: it is sealed already |
 
 Core shows it on the session (its factory does not answer, since when),
-and clears it once the factory answers.
+and clears it once the factory answers. When an instance of the factory
+opens its link, what waited for it goes at once: pushes over a persistent
+connection, and a call to a bind-call page, for each session whose factory
+did not answer. A bind-call page's answer its factory did not read leaves
+its target unreachable, called again on its schedule: nothing says it is
+not the minion.
+
+**Frames that do not open, under a factory's suite.** Core has no check of
+a factory's suite to run before the factory's own, so each frame costs a
+call. Under one id, 8 frames that do not open (the factory answers *not
+opened* or *not a message*) are let through, then one more every 2
+seconds; past that, a frame under the id is refused without a call, as one
+that does not open. A frame that opens costs nothing of it.
 
 ## Mechanics by connection kind
 
@@ -320,6 +343,7 @@ core starts waits, and what the minion sends is refused.
 | `timeout` | 100 ms to 30 s, 5 seconds by default |
 | Key material, wrapped material, a stage's key | 4 KiB each |
 | Candidate keys in an `inbound` call | 5: the id's own and a persisted session's last 4 replaced |
+| Frames under one id that do not open through a factory's suite | 8, then one every 2 seconds; past that refused without a call |
 | A factory link frame | the message limit grown by the most a codec may declare, plus 64 KiB: 3 215 360 B |
 | A JSON integer | ±(2⁵³ − 1) |
 
@@ -344,7 +368,7 @@ core starts waits, and what the minion sends is refused.
 |---|---|
 | `pkg/factorylink` | The hub: a link per factory instance, a call to the one with the fewest waiting, answers by request id checked against their call; no link, a dropped link or no answer in time is the factory not answering |
 | `GET /api/factory/link` (`controller/factory_link.go`) | The endpoint, behind the sync call's registration gate: 403 for an instance that is not a registered factory |
-| `pkg/minionsync/codecs.go` | `readMessage` and `writeMessage`, which every message goes through (a sync call, a socket, a push, a call to a bind minion): core's layers, one factory call each way for the factory's; candidate keys and replaced holders; a stage's keys; the session's `codecDownSince`; `planLimit` |
+| `pkg/minionsync/codecs.go` | `readMessage` and `writeMessage`, which every message goes through (a sync call, a socket, a push, a call to a bind minion): core's layers, one factory call each way for the factory's; candidate keys and replaced holders; a stage's keys; the session's `codecDownSince`; `planLimit`; `FactoryUp`, what waited going when a link opens (the hub's `OnUp`); the limit on frames that do not open |
 | `pkg/builds` | A target's codec kept on the build (`envelope`, `codec`), a factory suite's keys asked at the offer, the request's `envelope`, a codec an agentless kind cannot speak refused |
 | Registration | A suite without a dot core does not implement, and a factory's name of another module, refused |
 | GraphQL and the web app | `Build.envelope`, `Build.codec`, `BuildTarget.crypto`/`envelope`, `MinionSession.codecDownSince`; the build overview's Codec row and the session's Codec notice |

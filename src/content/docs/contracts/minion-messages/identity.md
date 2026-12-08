@@ -87,7 +87,8 @@ ack      [task 2]                  ; task 2: as root
 - **A session back to its process's own** is recorded with the process's
   user, so the history reads as who.
 - **A task that says the process's own** leaves the history.
-- **The history goes with its operation.**
+- **The history goes with its operation**, and keeps a session's newest
+  1 000 changes of its own (a task's entry, one a task, besides).
 
 GraphQL has them as `MinionSession.acting` and `MinionTask.as` (both a
 `MinionIdentity`), and `minionIdentities(sessionId, after, first)`: a

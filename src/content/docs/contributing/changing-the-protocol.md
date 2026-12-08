@@ -249,6 +249,6 @@ maintainers' decision.
 - **A build made before such a change is built again.** When `tunnel` and
   `reverse_tunnel` replaced `socks_proxy`, `port_forward` and
   `reverse_port_forward`, earlier builds were left without a tunnel command
-  ([Tunnels](../../contracts/minion-messages/tunnels/#1-the-front-a-core-param)).
+  ([Tunnels](../../contracts/minion-messages/tunnels/#the-tunnel-commands)).
 - **Every repository moves in the same round**: core, the SDKs, the modules
   and their minions take the new protocol together.

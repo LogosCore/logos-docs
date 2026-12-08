@@ -69,13 +69,16 @@ kind](../#mechanics-by-connection-kind):
 - **In order only.** The receiver keeps a chunk only when it starts where it
   has the file (`off` = its `next`); one sent again, or out of order, is not
   kept twice, and the ack says where to go on from. A lost message costs a
-  chunk sent again, nothing more.
+  chunk sent again, nothing more. Two copies of one chunk that come at once
+  (sized for two connections) are taken one after the other: the second
+  starts where the first left the file.
 - **Resumable.** The sender always continues from the receiver's `next`, so a
   transfer resumes after a restart of either side.
 - **Checked.** The last chunk (`off` + its size = `total`) carries `sha256`
   of the whole, which the receiver checks.
 - **Ended with its task.** A task that ends, stopped or failed, while its
-  file moves ends the transfer; what was received is dropped.
+  file moves ends the transfer; what was received is dropped. A transfer
+  that would begin after its task ended is refused.
 
 ## A minion sending a file
 
@@ -99,11 +102,14 @@ failed with the reason:
 
 | `code` | When |
 |---|---|
-| `unknown_task` | a first chunk naming no task of the session |
+| `unknown_task` | a first chunk naming no task of the session, or a task that ended; a chunk from past 0 of a transfer core does not have |
 | `bad_message` | a task whose command sends no file (no result `file_download` or `screenshot`), a chunk past `total`, a last chunk without `sha256`, or a transfer that ended |
 | `too_large` | a file over core's limit (`MINION_FILE_MAX_SIZE`, 2 GiB by default) |
 
-A transfer with no chunk for a day is given up, its chunks dropped.
+A task has one file coming. A first chunk in another transfer (a minion
+that lost what it kept and started the file over) ends the one before,
+its chunks dropped. A transfer with no chunk for a day is given up, its
+chunks dropped.
 
 ## Core sending a file
 
@@ -123,8 +129,9 @@ no file open between calls) and lets the minion set the pace.
    failed without asking, and nothing is sent.
 3. Core answers each ack with the chunk from `next` (the first with `total`
    and `task`, the last with `sha256`), in the room its reply has left once
-   its other items are in; with too little room it sends none, and the
-   minion asks again. The minion writes the chunk and asks again **at once**.
+   its other items are in; with too little room (under 4 KiB, or under what
+   the connection's messages have for a chunk when that is less) it sends
+   none, and the minion asks again. The minion writes the chunk and asks again **at once**.
    Its ack is also how far it has the file: core shows that as the task's
    progress.
 4. With every byte written, the minion says so with one more ack (`next` the
@@ -180,7 +187,8 @@ resumed from any offset is the minion reading from there again.
    as any first chunk does.
 4. Core passes each chunk to the downloader through a small buffer (a few
    chunks, shared by core's instances). When the buffer is full, or the
-   downloader goes away, core acks with `hold`.
+   downloader goes away, core acks with `hold`; a downloader that goes
+   leaves none of its chunks in the buffer.
 5. The last chunk carries `sha256` when the minion read the whole file in
    order once; a stream resumed from the middle may end without it. When the
    downloader has every byte, core acks `next` = `total`, and the minion ends
@@ -219,11 +227,16 @@ file](#core-sending-a-file), the minion pulling it, with three differences:
    the size nor the SHA-256 when the task goes out. The first chunk says
    `total`, which core learns from its uploader.
 2. Core passes the uploader's bytes through a small buffer (a few chunks,
-   shared by core's instances). It answers each ask with the chunk from
-   `next` when the buffer has it, and drops the chunks before `next`. With
+   shared by core's instances). It answers each ask with the bytes from
+   `next` the buffer has, as many as the reply has room for (512 KiB at
+   most, as any chunk), and drops what is before `next`. With
    nothing to send yet (no uploader, or the uploader behind), it answers
    `ack {xfer, next, hold: true}`, and the minion asks no more until an ack
-   without `hold`. Every reply carries the stream's ack, so the minion hears
+   without `hold`. An ask from before what core still has (a minion that
+   lost what it wrote, or bytes that waited in the buffer past 15 minutes)
+   is answered `err bad_message` ("core no longer has the bytes from N"),
+   and the minion ends the task failed: core keeps none of the file to send
+   again. How far the minion has the file never goes back. Every reply carries the stream's ack, so the minion hears
    when bytes are there; as soon as the uploader's bytes reach a minion that
    holds, core pushes it over a persistent connection, calls a `bind-call`
    page with it, and asks a minion that polls to come back within a second
@@ -244,8 +257,8 @@ error, and the minion removes its temporary file.
   core's **minion files bucket** (`MINION_FILE_BUCKET`, `minion-files`),
   apart from the wiki's and the builds'. While a minion's file comes, core
   keeps each chunk as an object of its own, so any core instance takes the
-  next one, and joins them at the end. Files stay until their operation is
-  deleted.
+  next one, and joins them at the end, a few files at a time. Files stay
+  until their operation is deleted.
 - Core reads a file's **type** from its first chunk, and again from the
   whole once it is joined. Any member of the operation can download it from
   `GET /api/v1/minion-files/{id}`, which answers byte ranges and names it as

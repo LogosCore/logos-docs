@@ -137,6 +137,7 @@ export default defineConfig({
                 { slug: "contracts/file-browser" },
                 { slug: "contracts/minion-messages/identity" },
                 { slug: "contracts/minion-messages/tunnels" },
+                { slug: "contracts/tunnel-fronts" },
                 { slug: "contracts/minion-messages/media" },
                 { slug: "contracts/vpn-front" },
                 { slug: "contracts/minion-messages/delegation" },

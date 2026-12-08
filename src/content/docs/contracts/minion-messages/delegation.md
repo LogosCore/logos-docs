@@ -104,7 +104,9 @@ starts them and numbers them, in a `reverse_delegate` task B does.
   `delegate` task needs none: each call and open carries its values.
 - **Core adds `stop_idle`** to both, as to a tunnel (a duration, never sent
   to the minion): core stops the task once nothing went through it that
-  long, `1h` by default for `delegate`, never for `reverse_delegate`.
+  long, `1h` by default for `delegate`, never for `reverse_delegate`. What
+  core holds of a task is in memory: after core starts again it counts
+  from then, and it finds the tasks that run within a minute, used or not.
 - **No result, no place in B's max tasks**: the task's view is core's
   (what it carried, each session through it). Such a command names its
   `kinds`, never `bind-call`: a page runs no task between calls.
@@ -184,26 +186,35 @@ agentless kind's alone: never in this item.
 | 2 | no such connection: the receiver does not have it |
 | 3 | the task ended, or the delegate runs no such task |
 
-- **Steps can go twice.** Core sends a `call`, an `open` and a `close`
-  again, in B's next message once 5 seconds passed, until its answer comes
-  (an `answer`, a `close` back), or the deadline passes; B takes each once by its `n`, and sends the
-  answer it gave again. A `sync`, a `reply` and a `frame` are not resent by
-  core or B: a lost one is a lost transport message, which A's messages
-  survive by their own rules ([Freshness and
+- **Steps can go twice.** Core sends a `call` and an `open` again, in B's
+  next message once 5 seconds passed since it last went, until its answer
+  comes (an `answer`, or a `close` of B's, which fails it), or its deadline
+  and 30 seconds more passed since it first went; a `close` until B's
+  `close` comes back, a minute at most. B takes each once by its `n`, and
+  sends the answer it gave again. A `sync`, a `reply` and a `frame` are not
+  resent by core or B: a lost one is a lost transport message, which A's
+  messages survive by their own rules ([Freshness and
   replay](../wire-format/#freshness-and-replay)).
+- **Numbers are never reused**, even across core starting again: each
+  time core loads a `delegate` task it numbers its calls and opens from a
+  base past every earlier one's, so B may keep what it answered for the
+  task's whole life.
 - **Frames go as they come.** A connection's frames may arrive out of
   order, or not at all, as messages do on every kind: each is a message
   whole, its items safe to take twice. `seq` puts a frame's pieces
   together; nothing waits on a gap.
 - **Frames in pieces.** A frame goes whole when its message has room for
   it, else in pieces: items of the same step, `n` (and `seq`), each with its
-  `off` and the whole's `size`, in one message or several. The receiver
+  `off` and the whole's `size`, in one message or several (a step core
+  sends again goes again piece after piece). The receiver
   keeps the pieces until it has the whole, at most 1 MiB, and takes it then;
   a piece sent again is taken once by its `off`. A, unchanged, cannot know
   B's room, and its messages are as large as its connection allows.
 - **An item about what the receiver does not have** gets a `close`, reason
   2 (a connection) or 3 (a task), and the sender drops it. A `frame` that
-  starts a reverse connection the receiver does not know opens it.
+  starts a reverse connection the receiver does not know opens it. B's
+  `close` of a `call` or an `open` core waits on fails it, whatever its
+  reason; reason 3 also ends the task in core, which asks B to stop it.
 
 ## How each kind goes through a delegate
 
@@ -237,9 +248,11 @@ sequenceDiagram
   call's status: the frame for 200, its "nothing" for 204, its failure for
   a refusal.
 - **`reverse-persistent`.** A minion's connection reaches B's listener. Its
-  first frame, B's `frame` with a new `n`, opens a connection in core, as a
-  socket's first frame does; frames go both ways as they come, and either
-  side's `close` ends it.
+  first frame, B's `frame` with a new `n`, opens a connection in core once
+  whole, as a socket's first frame does; one whose first frame core does
+  not take (it does not open, or is of another operation) gets core's
+  `close` at once. Frames go both ways as they come, and either side's
+  `close` ends it.
 - **`bind-call`.** Core's `call` names the target's values; B makes the
   call (an HTTP request, as its channel would), and sends the `answer`.
 - **`bind-persistent`.** Core's `open` names the target's values; B dials,
@@ -290,9 +303,10 @@ says, whatever B's room).
   when it polls, behind B's own cancels and acks and before B's tasks.
 - **A polling B** (`reverse-call`) checks in at once while it holds items
   for core: a `sync` waits on it, a frame or an answer. Core sends B a
-  `poll` (within a second) while it has, for B, a step to answer, the rest
-  of a frame in pieces, or a frame for a persistent A, which its kind
-  would push at once.
+  `poll` while it has something for B: within 0 (at once) while some of it
+  did not fit in the reply (the rest of a frame or a step in pieces, a
+  frame for a persistent A, which its kind would push at once), within a
+  second while only a step waits for B's answer.
 - **Presence through a delegate** is A's connection's, as through the
   module, while B can be reached (connected, or on time); when B goes lost,
   its connections count as closed. The `peer` is A's external address, as a
@@ -319,6 +333,7 @@ says, whatever B's room).
 | A frame core cannot open, or of another operation | does not take it (above) | answers A as its channel answers that | its rules for a failed exchange |
 | A connection ends on B's side | closes it, as a socket that closed | `close` 1 | dials again (reverse) or waits for the next open (bind) |
 | B's task ends, or B's session | closes what it carried | — | as a connection that ended |
+| B says it runs no such task (`close` 3) | ends the task, fails what waits on it, asks B to stop it | — | as a connection that ended |
 | B goes lost | counts its connections closed | — | — |
 
 ## Mechanics by connection kind
@@ -329,7 +344,7 @@ delegate's pace. B's, by B's own kind:
 
 | Mechanic | `reverse-call` | `reverse-persistent` | `bind-call` | `bind-persistent` |
 |---|---|---|---|---|
-| Serving as a delegate | B checks in at once with items for core; core's in its replies, `poll` while a step, pieces or a persistent A's frames wait | pushed both ways as they come | none: a page serves no transport | pushed both ways while connected |
+| Serving as a delegate | B checks in at once with items for core; core's in its replies, `poll` at once while some did not fit, a second while a step waits for its answer | pushed both ways as they come | none: a page serves no transport | pushed both ways while connected |
 
 ## Trust
 
@@ -349,7 +364,9 @@ delegate's pace. B's, by B's own kind:
 | A frame joined from pieces | 1 MiB |
 | Frames being joined, a delegate task's | 8 MiB; past it a new frame's pieces are dropped |
 | Pieces that never complete | dropped after 2 minutes |
-| What waits for a delegate task | 16 MiB; past it a frame is dropped (its minion sends again) |
+| What waits for a delegate task | 16 MiB; past it core does not take a frame: a push that does not go, core sends again by its own rules (a task after 30 seconds); a lost `reply`, A sends its message again |
+| Connections through a delegate task | 1024; one more gets core's `close` |
+| A `close` of core's never answered | sent again for a minute |
 | `serves` of a command | 16 |
 | Delegates between a minion and a channel module | 4 |
 
@@ -366,7 +383,7 @@ delegate's pace. B's, by B's own kind:
   transport: it fixed how A reaches B, left out every other transport, and
   needed A built for it.
 - **Why not a tunnel to the module.** A reverse tunnel on B to a channel
-  module's address works today ([Tunnels](../tunnels/#each-case)): every
+  module's address works today ([Tunnels](../tunnels/#minions-behind-a-minion)): every
   frame then crosses core twice, as a stream and then as the channel's,
   its bytes under windows, acks and resends beneath messages that resend
   themselves, core never learns that A is behind B, and only a transport on
@@ -383,6 +400,12 @@ delegate's pace. B's, by B's own kind:
   restarts leaves nothing behind; and core starting one on demand is core
   running an action. Two actions, by who starts, give each task numbers of
   one side, as a tunnel's streams are.
+- **Why a base for each load of a task.** What core holds of a delegate
+  task is in memory, and a delegate keeps what it answered by `n` for the
+  task's life. Numbering each load of the task from a base past the last
+  one's (a counter on the task, written once when core loads it) keeps
+  every `n` new without a write for each step, and keeps the first load's
+  numbers small on the wire.
 - **Why the control link's key numbers.** The steps are the control link's
   and the sync call's: the same keys for the same things keep a delegate's
   code a mirror of a channel's.

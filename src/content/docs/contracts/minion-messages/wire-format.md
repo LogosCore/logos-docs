@@ -118,7 +118,7 @@ must arrive goes in a message the minion starts, whose reply says it did.
 
 ## CBOR rules
 
-Both sides write, and accept, a subset of CBOR that maps onto JSON and back:
+Both sides write a subset of CBOR that maps onto JSON and back:
 
 - map keys are unsigned integers in the protocol's own maps (the message, its
   items, the structures the [registry](#registry) numbers, the data of core's
@@ -130,6 +130,12 @@ Both sides write, and accept, a subset of CBOR that maps onto JSON and back:
   `null`;
 - text is valid UTF-8;
 - integers and floats in their shortest form.
+
+A reader refuses a message with a key twice in a map, an indefinite length,
+a tag, `undefined` or another simple value, or text that is not UTF-8. An
+integer or a float in a longer form than the shortest reads as its value (a
+float64 where a float16 would do): writers keep to the shortest, and readers
+do not hold them to it.
 
 A reader enforces the [limits](#limits) before it trusts a length: nesting at
 most 16 deep, at most 256 items in a message, at most 65 536 elements in an
@@ -220,9 +226,20 @@ A minion's messages carry no time: core stamps each with its own receive time. C
 
 - **A message whose `id` core has seen gets the reply it got**, for 10
   minutes (a reply of at most 64 KiB; one core had nothing to say to gets
-  its 204 again): a request whose reply was lost on the way is sent again
-  as it was, the same message, and nothing in it runs twice. A minion sends
-  a message again only so; a new message has a new `id`.
+  its 204 again; one that carries a tunnel's bytes, 30 seconds, as its
+  offsets send them again anyway): a request whose reply was lost on the
+  way is sent again as it was, the same message, and nothing in it runs
+  twice. A minion sends a message again only so; a new message has a new
+  `id`.
+- **The same message come again while core still handles it** (a channel
+  that stopped waiting and sends it again) waits for the first, and gets
+  its reply.
+- **A failure of core's own** (its store, before the message's items are
+  taken) leaves the `id` free: the same message sent again is handled. A
+  message whose items core took but whose reply it could not write (its
+  factory's codec did not answer) has its reply kept as core made it: the
+  same message sent again gets it written then, and nothing runs twice (a
+  `hello` under the build id opens one session).
 - **Core refuses a message whose `id` it has seen** in the last 24 hours,
   when it no longer keeps that message's reply (past the 10 minutes, or a
   reply over 64 KiB): the sync call answers **409**, and the channel
@@ -323,9 +340,11 @@ backstop) are in [Sessions](../sessions/).
 
 Example sizes, CBOR plaintext → on the wire (sealed, plus 17 bytes a
 channel might frame it with: a byte and the 16-byte id), with the same
-message's text-keyed forms for comparison:
+message's text-keyed forms for comparison: in CBOR, and as JSON with names
+(`"type": "get_tasks"`). The [JSON envelope](../codecs/#the-json-envelope)
+keeps the numbers, and is smaller: its sizes are on its page.
 
-| Message | CBOR | With text keys (v 1) | JSON | On the wire |
+| Message | CBOR | With text keys (v 1) | JSON with names | On the wire |
 |---|---|---|---|---|
 | empty check-in (busy) | 21 B | 24 B | 39 B | 99 B |
 | check-in asking for one task | 28 B | 49 B | 75 B | 99 B |

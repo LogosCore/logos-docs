@@ -206,11 +206,17 @@ Some rules hold for every task, with a result or without:
 - **The done part is the last.** A part that comes after the task ended
   (done, failed, or cancelled) is ignored and logged: it changes neither the
   task's state nor its output. The one exception is a part the task lacks
-  before its done part, resent late: it is kept, and fills the gap.
-- **Output and data share one budget**, 4 MiB per task. Past it, parts are
-  still acknowledged but their output and data are dropped, and the task is
-  marked truncated. Listings and an event sequence's events do not count:
-  each has its own bound.
+  before its done part, resent late: it is kept, and fills the gap. A task
+  core ended on its own word (its minion said it does not have it, or it
+  never acknowledged its cancels) still takes the minion's done part, which
+  says how it ended.
+- **Output and data share one budget**, 4 MiB per task, and each part kept
+  costs 64 bytes of it besides its bytes. Past it, parts are still
+  acknowledged but their output and data are dropped (a part that keeps
+  nothing is not kept at all), and the task is marked truncated. Listings
+  and an event sequence's events do not count: each has its own bound. A
+  result that says itself whole in every part keeps the newest whole one:
+  a part whose data the budget cuts leaves it as it was.
 - **Missing parts are flagged.** When the done part is `seq` *n* but fewer
   than *n* + 1 parts are kept, the task is marked incomplete. A minion resends
   a part until it is acknowledged, so this means parts lost for good.
@@ -1422,7 +1428,7 @@ frames: a frame its codec cannot read shows as a gap.
   task with no stream to watch (its tracks not come yet) closes the socket
   with 4000.
 - **The recording**: core keeps every frame it took, in the recordings
-  bucket, by track and time, as a [desktop's](../minion-messages/tunnels/#recordings)
+  bucket, by track and time, as a [desktop's](../tunnel-fronts/#recordings)
   is kept, whether or not anyone watches. When the task ends, core muxes
   the frames as Matroska and the [encoder](../../core-infrastructure/#guacenc--recording-videos-optional)
   makes one MP4 of it: the first video track as H.264, the audio tracks

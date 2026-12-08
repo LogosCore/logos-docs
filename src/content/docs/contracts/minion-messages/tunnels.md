@@ -6,16 +6,18 @@ A **tunnel** carries **streams** the minion opens on its host, most often
 TCP connections, whose bytes core and the minion carry inside their
 messages: core opens a stream to `host:port` (or to a socket, a pipe, a
 process), the minion connects there (or runs it), and each side relays what
-its end sends. What core puts in front of it, on one of its **operational ports**,
-is the task's **front**: a **SOCKS proxy**, so an operator's browser,
-scanner or `proxychains` reaches what the minion's host reaches; an **HTTP
+its end sends. What core puts in front of it is the task's **front**, on
+one of its [operational ports](../../tunnel-fronts/#operational-ports): a
+**SOCKS proxy**, so an operator's browser, scanner or `proxychains` reaches what the minion's host reaches; an **HTTP
 proxy**, for the tools that speak no SOCKS; a **port forward** to one
 destination; or a **terminal**, a shell on the minion's host for each
 connection, raw on the port or in the web app. The minion never sees any of
 them: it opens, relays and closes streams (TCP connections, sockets, pipes,
 processes), whatever core put in front. A **reverse tunnel** goes the
 other way: the minion listens on its host, and core forwards each
-connection that comes there to a destination on its side.
+connection that comes there to a destination on its side. Core's side of
+the fronts (the operational ports they listen on, the desktops it draws,
+the recordings it keeps) is [Tunnel Fronts](../../tunnel-fronts/).
 
 ```mermaid
 sequenceDiagram
@@ -41,62 +43,6 @@ sequenceDiagram
   C->>F: bytes
   F->>T: bytes
 ```
-
-## Operational ports
-
-Core keeps a **range of ports** it may listen on for operators: the
-operational ports. Each one in use serves one front for one task (a SOCKS
-proxy, an HTTP proxy, a port forward, a terminal), and goes back to the
-range when the task ends. A reverse tunnel takes none: the port it serves is the
-minion's.
-
-| Setting | Meaning |
-|---|---|
-| `OPERATIONAL_PORTS` | The ports core may open: ranges and single ports, `41000-41063,42000`. Empty (the default): none, and no tunnel can be opened. |
-| `OPERATIONAL_BIND` | The address core listens on: `0.0.0.0` by default; `127.0.0.1` keeps them to the core host (an SSH forward to it, say). |
-| `OPERATIONAL_ADDRESS` | The host or address operators connect to, as the web app shows it (`proxychains` lines, the proxy's address): core's public host when unset. |
-
-- **Published by the deployment.** Docker Compose and the Helm chart publish
-  the range, TCP and UDP, as they publish core's own ports.
-- **Open to whoever reaches them.** Core's SOCKS and HTTP proxies, its
-  forwards and a terminal's raw port take no credentials: a port is as
-  private as the network in front of it, and a terminal's is a shell on the
-  minion's host for whoever reaches it. The deployment's firewall lets the
-  operators' addresses through, or `OPERATIONAL_BIND` keeps the ports on the
-  core host.
-- **One core instance.** The listeners live in core's process, as its
-  persistent connections do ([One core
-  instance](../../../architecture/#one-core-instance)): scaling out pins a
-  port to the instance that holds it.
-- **Kept, and opened again.** Core keeps which port serves which task
-  (`operational_ports`: the port, its front, operation, session, task, who
-  opened it and when, the task's `max_streams`, `timeout` and bandwidth
-  cap, a forward's destination (a host and a port, or a path), its source
-  address and TLS, whether its SOCKS takes UDP and BIND, a terminal's
-  program, args and size, how many streams it opened, and the
-  stream numbers it took, a thousand at a time: one write for a thousand
-  streams, and a number never used twice, a restart's neither, as a
-  restart goes on past the last thousand). A restart opens again the ports
-  of tasks still running; one that does not open ends its task, as Stop does. Streams do
-  not outlive a restart: their clients' connections close, and the minion's
-  sockets for them close when it next says anything of them (core answers
-  `tunnel_close` 3).
-- **Which port.** A tunnel whose `port` is 0 gets one its session took
-  before: the one it last took for the same use (the same front and, for a
-  forward or a desktop, the same destination; for a terminal, the same
-  program), then the last for the same front, then the last for any. A
-  session with none of those free gets one of the **least heated** ports at
-  random: the ports taken the fewest times, every operation's tunnels
-  counted, so tunnels spread over the range rather than coming back to its
-  first ports. Core keeps each session's uses (`operational_port_uses`: the
-  port, the front, the destination or program, how many times, the first
-  and the last), which go with their operation, and each port's heat
-  (`operational_port_heat`: how many times it was taken, and the last),
-  which holds nothing of an operation and stays. A port named is taken as
-  asked, and counted the same.
-- **Who.** An operator of the operation opens and closes them, through the
-  task; every member sees which are open, and the operation's **Ports**
-  lists them.
 
 ## The tunnel commands
 
@@ -130,7 +76,7 @@ apply, and an optional one takes a word only when it is one of its values:
 
 | Core's | With front | |
 |---|---|---|
-| `front` | (a `tunnel`'s) | one of `socks`, `http`, `forward`, `terminal`, `vpn`, and the [desktops](#desktops) `rdp`, `vnc`, `ssh` and `telnet` (an enum): what core puts in front. The terminal is offered where the command opens `process`, the desktops where core has a guacd and the command opens `tcp`. A `reverse_tunnel` has none: its one front is a forward. |
+| `front` | (a `tunnel`'s) | one of `socks`, `http`, `forward`, `terminal`, `vpn`, and the [desktops](../../tunnel-fronts/#desktops) `rdp`, `vnc`, `ssh` and `telnet` (an enum): what core puts in front. The terminal is offered where the command opens `process`, the desktops where core has a guacd and the command opens `tcp`. A `reverse_tunnel` has none: its one front is a forward. |
 | `port` | any | a `tunnel`'s: the operational port core listens on, 0 for any free one |
 | `host`, `to` | `forward`, desktops | a forward's destination, or a desktop's server: reached from the minion's host (a `tunnel`), or from core's network (a `reverse_tunnel`'s, both required); a name or an address, a port from 1 to 65535 (a desktop's: none for its protocol's, 3389 RDP, 5900 VNC, 22 SSH, 23 Telnet). The minion never learns a reverse one's; a `tunnel`'s each stream's `tunnel` item names. |
 | `path` | `forward` | a `tunnel`'s forward to a [unix socket or a named pipe](#unix-sockets-and-named-pipes), instead of `host` and `to`: offered where the command opens `unix` or `pipe` |
@@ -138,7 +84,7 @@ apply, and an optional one takes a word only when it is one of its values:
 | `tls` | `forward` | a `tunnel`'s forward to a host and a port: the minion speaks TLS to the destination, the tools plain: offered where the command opens `tls` |
 | `program`, `args` | `terminal` | a [terminal](#terminal)'s: the program each connection runs on the minion's host (empty: its shell), and its args as one command line, split as a shell splits words (quotes and backslashes; nothing expanded: `protocol.TunnelArgs`): offered where the command opens `process` |
 | `rows`, `cols` | `terminal` | a terminal's size on its raw port, 24×80 by default, 1 to 1000 each (a web terminal says its own): offered where the command opens `process`. More options. |
-| `credential` | desktops | a [desktop](#desktops)'s login: one of the operation's credentials, a password (`PLAINTEXT`) or, for SSH, a key (`KEY`); none, and the desktop asks for what its server needs. How a session draws it is no param: it is picked each time one opens ([A desktop's settings](#a-desktops-settings)). |
+| `credential` | desktops | a [desktop](../../tunnel-fronts/#desktops)'s login: one of the operation's credentials, a password (`PLAINTEXT`) or, for SSH, a key (`KEY`); none, and the desktop asks for what its server needs. How a session draws it is no param: it is picked each time one opens ([A desktop's settings](../../tunnel-fronts/#a-desktops-settings)). |
 | `stop_idle` | any | a duration after which, with no stream open, core [stops the task](#the-tunnel-commands) (Stop when idle, below): `1h` by default for a `tunnel`, never (`0s`) for a `reverse_tunnel`; 0 never. More options. |
 | `cap` | any | the [bandwidth cap](#bandwidth-cap): bytes a second each way, 0 (the default) for none. More options. |
 
@@ -233,8 +179,9 @@ tunnel = {              ; open a stream: core → minion, or minion → core
                         ;   path, instead of a host and a port; 3 a
                         ;   process (see Terminal); 4 an accept, the
                         ;   minion listening at host:port for one
-                        ;   connection (see SOCKS); none: TCP (or UDP by
-                        ;   udp)
+                        ;   connection (see SOCKS); 5 pings, ICMP echo
+                        ;   datagrams (see the VPN front); none: TCP (or
+                        ;   UDP by udp)
   ? 8: tstr,            ; path: the socket's ("/var/run/docker.sock",
                         ;   "@name") or the pipe's ("\\.\pipe\name",
                         ;   "\\host\pipe\name"), a process's program
@@ -377,9 +324,12 @@ as a file is in [chunks](../file-transfers/#chunks): a receiver takes a
 `tunnel_data` from its `next` (the part before it, it has), so one sent
 again is not kept twice. One that starts past `next` (two messages crossing,
 or one lost before it) it may keep, within the room it gave, until the bytes
-before it come; core does, and a minion should, as its messages and core's
-may cross over a persistent connection. The receiver answers every
-`tunnel_data` with `tunnel_ack`: `next`, and the `room` it has past it. A
+before it come; core does, each such item once however often it comes, and
+a minion should, as its messages and core's may cross over a persistent
+connection. The receiver acks what it took with `tunnel_ack`: `next`, and
+the `room` it has past it. Core acks once per stream in its next message,
+however many of the stream's items the minion's message carried (and an
+item it had already, acked again). A
 sender keeps every byte it sends until an ack covers it, sends again from
 the ack what stays unacked for a while (core: its round trip, below), and
 sends no byte past
@@ -394,13 +344,14 @@ the minion's ack of it (its first send only). The room it gives a stream grows, 
 while the minion fills it and the client keeps up: a round trip that
 delivered three quarters of the room or more, the client holding none of
 it back, doubles it, to 4 MiB, 32 MiB over a tunnel's streams together. A
-window shut that
-long with bytes waiting gets a probe, one byte past it, as TCP probes a
+window shut that long with bytes waiting gets a probe, one byte past it, as TCP probes a
 zero window: the ack that gave room may have been lost, and the receiver,
 taking the byte or dropping it, acks. An ack whose `next` is below the last
 one taken is ignored; one with the same `next` updates `room`. A receiver
 takes every byte within the room it gave, even when a later ack gives
-less.
+less. The minion's waits and room are its own: a wait that follows its own
+measured round trip (RFC 6298, say), and room for core that grows while
+its host keeps up; no item says them.
 
 **Closing.** A direction ends with `eof` (a half close: the other may go on).
 The eof takes one place in the offsets, after the last byte, as TCP's FIN
@@ -414,11 +365,23 @@ reason 3, and the sender drops it (a close needs no answer, nor a reply that
 says it did not open); a `tunnel` for a task its receiver does not run as a
 tunnel whose streams the sender opens, with reason 4.
 
+**Given up.** A stream core waits on (bytes the minion has not acked, an
+open it has not answered, controls) with nothing of it heard from the
+minion for 15 minutes (`miniontunnels.StreamGiveUp`, checked every 15 s)
+is over, as TCP gives up a connection whose sends go unacknowledged: core
+resets its client's connection, sends `reset` (should the minion come
+back), and lists it ended `no_reply`. A stream with nothing waiting is
+never given up, however quiet: an idle shell keeps its stream.
+
 **Sent twice, safely.** `tunnel` for a stream its receiver has is answered
 with its `tunnel_reply` again; `tunnel_data` before `next` is dropped (and acked
 again); an ack below the last is ignored; `tunnel_close` for a stream gone is
 nothing. A message sent again, a lost reply, or the minion back over another
-connection loses no byte and doubles none.
+connection loses no byte and doubles none. A message core sends that does
+not get across (a push or a call that failed, a message its codec wrote in
+part) gives its tunnel items back: its closes and replies go again in the
+next message, its opens, bytes and controls at once rather than after the
+wait for an ack.
 
 **Back over a new connection.** The streams are the minion's sockets and
 core's clients: they outlive a connection that drops when both ends do. When
@@ -458,7 +421,11 @@ the connection's `max_message` ([Limits](../wire-format/#limits)) and its
 tunnels': replies (its answers to a reverse port forward's streams), closes,
 opens, acks, controls, then data, one item per stream in turn while
 the message has room (half of it when the reply also carries an upload's
-chunks), so a busy stream does not starve the others or the tasks. A minion
+chunks), so a busy stream does not starve the others or the tasks. A piece
+of a stream's bytes smaller than 1 KiB, while the stream has more, waits
+for the next message, unless this message had less than 2 KiB for tunnels
+to begin with (a connection whose `max_message` is small): then half of
+that is enough, so every connection carries its streams. A minion
 fills its own the same way, its controls before its data too (an exit
 before its eof).
 
@@ -475,7 +442,7 @@ Core answers SOCKS on the task's port:
   are refused (command not supported, 7).
 - **No credentials.** Core offers SOCKS5's "no authentication" method only:
   any tool reaching the port uses it ([Operational
-  ports](#operational-ports)).
+  ports](../../tunnel-fronts/#operational-ports)).
 - A `CONNECT` reply's `BND.ADDR` is the minion's `bound` address, so a tool
   sees the address its connection leaves the host from; a `UDP ASSOCIATE`
   reply's is core's relay.
@@ -487,6 +454,11 @@ Core answers SOCKS on the task's port:
   that connection's from then on. No one within 2 minutes
   (`protocol.TunnelAcceptWait`), and the minion resets the stream; an
   address taken is result 10, in use.
+- **Scans through it** (`nmap -sT`, netexec, `proxychains` sweeps): each
+  probe is a stream, its reply the port's state (refused: closed; timed
+  out: filtered). A stream's number costs no write (core takes them a
+  thousand at a time), and `max_streams` bounds how many go at once. SOCKS
+  carries no ICMP: the [VPN front](../../vpn-front/#icmp) does.
 
 ## HTTP proxy
 
@@ -578,7 +550,7 @@ terminal's, both ways, and its close hangs the process up.
   the task, its client `web: <user>`.
 - **No credentials on the raw port**, as on a proxy's: whoever reaches it
   gets the program, a shell on the minion's host ([Operational
-  ports](#operational-ports)). Keep it to the operators' addresses, or core's
+  ports](../../tunnel-fronts/#operational-ports)). Keep it to the operators' addresses, or core's
   ports on its host (`OPERATIONAL_BIND`). The web terminal is an operator's
   alone.
 - **A terminal, or pipes.** With `rows` and `cols` the minion runs the
@@ -596,7 +568,7 @@ terminal's, both ways, and its close hangs the process up.
   streams open as the task takes]`), and one the minion did not answer in
   time.
 - **Recorded**: each session, the web terminal's and the raw port's, what
-  the process wrote and what was typed ([Recordings](#recordings)).
+  the process wrote and what was typed ([Recordings](../../tunnel-fronts/#recordings)).
 - **On every connection kind.** A terminal works over a polling minion too,
   every key waiting for its next check-in (at once while bytes go, below):
   slow, and the web terminal says so, but not refused.
@@ -608,283 +580,6 @@ terminal's, both ways, and its close hangs the process up.
   another refusal (a size out of range) with 4001.
   Its origin is checked as the GraphQL socket's (`CORS_ALLOWED_ORIGINS`, or
   the same origin): a cookie signs the upgrade in.
-
-## Desktops
-
-A `tunnel` whose front is `rdp`, `vnc`, `ssh` or `telnet` is a desktop: a
-[port forward](#port-forward) to a server of the protocol's (`host:to`, its
-protocol's port when the task names none), which core also draws in the
-web app through **guacd**, Apache Guacamole's proxy daemon, a service of
-core's stack ([Core Infrastructure](../../../core-infrastructure/#guacd--desktops)).
-The minion sees TCP streams, as a forward's: nothing of the protocol, and
-no module changes for it.
-
-- **Two ways in.** The **raw port**: an operator's own client on core's
-  port, `mstsc /v:core:41009`, `vncviewer core::41010`, `ssh -p 41011 core`,
-  `telnet core 41012`. The **web app**: the task's tab (RDP, VNC, SSH,
-  Telnet) opens a desktop, guacd's session with the server **through the
-  same port**: guacd connects to `GUACD_CORE_HOST:port`, core's name on
-  their network, and each of its connections is a stream of the task, as
-  any client's, its client the operator who opened the desktop
-  (`web: <user>`, as a web terminal's). Core names them by guacd's
-  address, as it reached guacd for the desktop: the first connection from
-  there after that, and a later one (an RDP reconnect) while it is the
-  task's one desktop from there; one no desktop names (two open at once)
-  is `web (guacd <address>)`. That takes core reaching guacd at the
-  address guacd connects from: in Kubernetes, a headless Service.
-- **Each desktop opened is its own session** with the server: another
-  operator's, or another tab's, logs in again. Watching another's session,
-  file transfer and audio are not built yet. Closing an RDP desktop only
-  disconnects it, Windows keeping the session signed in: the web app
-  reminds the operator to sign out first as one connected closes (with
-  Ctrl+Alt+Del, whose menu has Sign out), and the browser asks before the
-  page is left.
-- **Nothing of the operator's own** reaches the server by default: an RDP
-  desktop is a monitor's size (not the pane's), in UTC (not the
-  browser's time zone), Windows' as its client says, and named as a
-  Windows computer is. A desktop closed while it opens is abandoned there:
-  the web app opens none until its view has settled, and guacd stops
-  connecting as its user leaves. What the server still sees is in [Design
-  notes](#design-notes).
-- **Each desktop opened is recorded** by core as it relays it, what it
-  showed and the operator's mouse and keys, and plays in the task's
-  Recordings tab, after the task ends too ([below](#recordings)). A client
-  of the operator's own on the raw port is not.
-- **The settings, each time one opens**: quality, keyboard layout,
-  clipboard, view only and the rest of its front's
-  ([below](#a-desktops-settings)), picked in the web app as it opens. The
-  task keeps what is the same for every session: its server and its login.
-- **The login** is the task's `credential`, which core resolves each time
-  a desktop opens and gives guacd alone: RDP its username, realm (the
-  domain) and password; VNC its password (and a username, for servers that
-  ask one); SSH its username and password, or its key and passphrase;
-  Telnet its username and password. The web app never gets it. With none,
-  the server asks: Guacamole's `required` instruction, which the web app
-  shows as a login form, its answers going to guacd as argument values. A
-  credential gone, or of another type, refuses the desktop, saying so; the
-  task's tab says it before one opens (GraphQL `MinionTunnel.login`, the
-  credential's name, and `loginProblem`, why it would be refused).
-- **No credentials on the raw port**, as on a forward's: whoever reaches it
-  reaches the server. The web app's desktop is an operator's alone.
-- **Only where core has a guacd** (`GUACD_ADDRESS`, and `GUACD_CORE_HOST`):
-  without one, core offers no desktop front, and refuses a task naming one.
-- **On every connection kind**, as a terminal: over a polling minion each
-  screen update waits for its next check-in, slow, and the tab says so.
-
-### A desktop's settings
-
-How a session draws its desktop is picked as it opens, in the web app's
-Open desktop form, each time at the defaults: core defines the settings
-by front (`pkg/desktops`), GraphQL `minionDesktopSettings(front)` serves
-them as fields, the [socket](#the-desktops-socket) takes the values
-picked (`settings`), and core checks them and gives guacd their params.
-Reconnect opens another session with the settings the last one had;
-nothing remembers them past it. A native client on the raw port has its
-own.
-
-| Setting | Fronts | What it is | guacd |
-|---|---|---|---|
-| `quality` | `rdp`, `vnc` | `speed`, `balanced` (the default), `best`: what the picture costs, the tunnel carrying every change of it | RDP: `speed` `disable-gfx` and `color-depth` 16 (the graphics pipeline takes 32-bit color alone), `balanced` `enable-font-smoothing`, `best` that, every effect (`enable-wallpaper`, `enable-theming`, `enable-desktop-composition`, `enable-full-window-drag`, `enable-menu-animations`) and `force-lossless`. VNC: `speed` Tight first in `encodings` (JPEG where the server speaks it), `quality-level` 3, `compress-level` 9; `balanced` guacd's own; `best` `force-lossless` |
-| `keyboard` | `rdp` | the server's layout, which guacd presses keys for: one of guacd's 22 keymaps (`en-us-qwerty`, the default, `de-de-qwertz`, `fr-fr-azerty`, ...), or `failsafe`, each character as itself whatever the layout. A character no key of the layout makes goes as itself with any. | `server-layout` |
-| `clipboard` | all | `both` (the default); `out`, the desktop's copies reach the operator alone; `in`, the operator's text reaches the desktop alone; `off`. The web app's clipboard panel shows the ways it goes. | `disable-copy`, `disable-paste` |
-| `view_only` | all | no key or click reaches the server | `read-only` |
-| `screen` | `rdp` | the desktop's size: a monitor's (`1920x1080`, the default, `1366x768`, `1536x864`, `1440x900`, `1280x720`, `1600x900`, `1280x1024`, `1680x1050`, `1920x1200`, `2560x1440`, `3840x2160`) at 96 DPI, the pane scaling it; or the pane's, `pane` changed live as the pane changes (RdpCoreTS 168 logs each), `pane-reconnect` reconnecting at each new size, for a server that cannot change it live. The pane's own size is odd (1320×541) and changes: a monitor's is what a server sees of Windows' own client | `width`, `height`, `dpi` 96; `resize-method` `display-update`, `reconnect` |
-| `console` | `rdp` | the server's console (admin) session, as `mstsc /admin` opens it | `console` |
-| `suspend_frame_acks` | `rdp` | the graphics pipeline's frames without the server waiting for the client to acknowledge each (MS-RDPEGFX's `SUSPEND_FRAME_ACKNOWLEDGEMENT`): a server that waits sends its next frames only as acks come back, a round trip later, so over a slow link the frames that answer input wait behind a video's. Off by default; nothing with the `speed` quality, which leaves the pipeline out | `suspend-frame-acks`: logos-guacd's own, sent only when on |
-| `program`, `remote_app` | `rdp` | a program the session runs instead of the desktop, where the server's policy allows one; one RemoteApp shown alone (`\|\|notepad`) | `initial-program`, `remote-app` |
-| `security`, `ignore_cert` | `rdp` | the security negotiated (`any`, the default, `nla`, `nla-ext`, `tls`, `rdp`); whether a certificate guacd cannot check is taken (yes by default: most RDP servers' are self-signed) | `security`, `ignore-cert` |
-| `workstation_name` | `rdp` | the computer name NLA's login gives the server, which its logon events show (Security 4624 and 4625, Workstation Name): up to 15 letters, digits and hyphens, not digits alone, sent in capitals as Windows' own client sends it. A login in the session (`tls`, `rdp`) carries none | `workstation-name`: logos-guacd's own ([its patches](#guacd-takes-what-core-sends)) |
-| `timezone` | `rdp`, `ssh` | the time zone the server is told the client is in, an IANA name (`Europe/Berlin`, `UTC`) that core checks: RDP's in the session's client info (RdpCoreTS 104 says its offset; the session's clock takes it only where the server allows time zone redirection, a policy Windows leaves off), SSH's as the session's `TZ`, where the server takes it (`AcceptEnv TZ`). None (the default): `UTC`, never the operator's own | `timezone` (logos-guacd reads it in again after setting `TZ`, which FreeRDP 3 read before, and has the time zones it reads it by) |
-| `client_os` | `rdp` | the operating system the server is told the client runs (RdpCoreTS 169 logs it): `windows` (the default, 1 and 3, as `mstsc`), `linux` (4 and 7, as `xfreerdp`), `none` (0 and 0, guacd's own, which no other client sends) | `os-major-type`, `os-minor-type`: logos-guacd's own |
-| `client_name` | `rdp` | the computer name the server's session shows (its `CLIENTNAME`, and Security 4778 and 4779, Client Name), as the workstation name is checked and sent. One computer has one name: either left out is the other, and with neither (the default) both are the task's own, `DESKTOP-` and seven capitals and digits as Windows names a new computer, drawn from the task's id, so every desktop of a tunnel is one computer to its server | `client-name` |
-| `clipboard_encoding`, `cursor` | `vnc` | the server's clipboard text's encoding (`ISO8859-1`, VNC's own and the default; `UTF-8`, `UTF-16`, `CP1252`); the cursor drawn by the browser (`local`, the default) or by the server (`remote`) | `clipboard-encoding`, `cursor` |
-| `color_scheme`, `font_size`, `scrollback` | `ssh`, `telnet` | the terminal's colors (`gray-black`, the default, `white-black`, `green-black`, `black-white`), its text (6 to 48 points, 12), the rows it keeps to scroll back to (0 to 10000, 1000) | `color-scheme`, `font-size`, `scrollback` |
-| `command` | `ssh` | a command the server runs instead of a shell | `command` |
-| `keepalive` | `ssh` | how often an idle session tells the server it is there: a duration, `0s` never (the default), at most `1h` | `server-alive-interval`, in whole seconds |
-| `host_key` | `ssh` | the server's public key, as `ssh-keyscan` or a `known_hosts` line gives it (`ssh-ed25519 AAAA…`): the session opens only if the server holds it | `host-key`: a `known_hosts` line core writes for the address guacd connects to, `[GUACD_CORE_HOST]:port`, which libssh2 checks the key under |
-| `username_prompt`, `password_prompt`, `login_success`, `login_failure` | `telnet` | regular expressions (POSIX extended, any case) for what the server says: the login's username and password typed after their prompts (guacd's defaults `[Ll]ogin:`, `[Pp]assword:`), the terminal hidden until success, the session ended on failure | `username-regex`, `password-regex`, `login-success-regex`, `login-failure-regex` |
-
-The text settings are bounded (a program 1024 characters, a command and a
-host key 2048, a prompt 256, a computer name 15, a time zone 64): the web app sends
-them in the socket's URL.
-
-A VNC desktop never resizes the server's screen: core always sends
-`disable-display-resize` (`true`). guacd would otherwise ask a server that
-can resize (ExtendedDesktopSize: TigerVNC, RealVNC's virtual mode) to take
-the web app's pane size, changing the console's resolution under whoever
-sits at it; the pane scales the server's screen instead, as the web app
-never sends a VNC desktop its size.
-
-#### guacd takes what core sends
-
-A param with a value that guacd does not ask for (its `args`) refuses the
-desktop, `0x0100`, naming it: guacd would leave it out, and the session
-open as though it were not set. Core's guacd is
-[logos-guacd](../../../core-infrastructure/#guacd--desktops), guacamole-server
-with patches of its own (`logos-core/deploy/guacd/patches`): a
-`workstation-name` for RDP, NTLM's, which FreeRDP 3 takes
-(`FreeRDP_SspiClientHostname`) where it would give the host's name;
-`os-major-type` and `os-minor-type`, which guacd otherwise sends as 0;
-the `timezone` read in again once guacd sets it; and an RDP connection
-still opening abandoned as its last user leaves (FreeRDP's abort), rather
-than logging in for no one, and failed rather than tried again without a
-login when that user left at the login form. Another guacd opens no RDP
-desktop, each of them sending a workstation name.
-A password typed is no setting: guacd asks for it (`required`), and the
-answer goes to guacd alone.
-
-### The desktop's socket
-
-`GET /api/v1/minion-tasks/{id}/desktop?width=&height=&dpi=&settings=`, a
-WebSocket with the subprotocol `guacamole`, for an operator of the task's
-operation; its origin is checked as the GraphQL socket's. It speaks
-Guacamole's own protocol with the web app's Guacamole client (its
-WebSocket tunnel), the client and guacd the same release:
-
-1. Core sends the tunnel's id (the internal instruction `0.,36.<uuid>;`).
-2. Core opens the session in guacd, as Guacamole's own web application
-   does: `select` the protocol, guacd's `args`, then the display's `size`
-   (a fixed screen's, RDP's by default, else the web app's pane in device
-   pixels, with its DPI), `audio` and `video` (none), `image` (PNG, JPEG,
-   WebP), the operator's `name` (no `timezone`: the browser's is not
-   sent), and `connect` with guacd's version and each argument
-   guacd asked for: the [settings](#a-desktops-settings)' params (`settings`,
-   a JSON object of the front's, each left out at its default), then what
-   no setting changes: the server, core's port for the task, the login, the
-   credential's, and RDP's computer names that no setting gives (its
-   `workstation-name` and `client-name`, as `client_name` says). guacd has
-   10 seconds to be `ready`: core says why it is not before the web app's
-   Guacamole tunnel gives up waiting for a word (15 seconds), which core
-   sends none of meanwhile.
-3. Once guacd is `ready`, core relays the session: guacd's instructions
-   to the web app as they come, whole ones to a message (core's own, a
-   ping's answer, go between them, and the web app's Guacamole tunnel
-   parses its messages as one stream), the web app's instructions to
-   guacd, but for its tunnel's own (opcode empty): a ping, which core
-   answers. It records the session as it relays it
-   ([Recordings](#recordings)). The session ends as either side ends it,
-   and as either is gone: a web app that says nothing for a minute (its
-   client pings every half second), or takes nothing for 10 seconds; guacd
-   that takes nothing for 10 seconds, or says nothing for 15 (it sends a
-   `nop` where it wrote nothing for 5 seconds: its keep-alive).
-
-A desktop core or guacd does not open sends an `error` instruction (its
-message and Guacamole status code: `0x0207` guacd not reached, `0x0204` the
-task's tunnel not open, `0x0300` a setting refused, each by its key,
-`0x0100` a param guacd does not take,
-`0x0303` its login unusable, `0x0200` core could not read the task's port
-or its login, guacd's own) and
-closes the socket with the code as the reason, as Guacamole's tunnel reads
-it. So does a session core ends: `0x0308` the web app silent, `0x0300` a
-message from it not Guacamole's, `0x0202` guacd taking nothing or silent.
-One guacd ends closes the socket with no reason (guacd's own `error` comes
-first where it says why); a web app that takes nothing is not told: its
-socket closes.
-
-## Recordings
-
-Core records each desktop the web app opens, and each terminal session,
-as it relays them (`pkg/recordings`), one recording each:
-
-- **A desktop's**, from the moment core asks guacd for the session:
-  guacd's instructions as the web app got them, what the desktop showed
-  (its layers and images, its cursor, a terminal's text as guacd drew
-  it), and the operator's mouse and keys (`mouse` x, y, buttons and `key`
-  keysym, pressed, as guacd's own recordings have them, each with a
-  timestamp on guacd's clock: its last `sync`'s and the time since), each
-  where it came, from guacd's first frame. That is guacd's own recording
-  format: Guacamole's player plays it, and `guacenc` makes a video of it.
-  A view-only desktop's holds no mouse or keys: its server took none.
-  Core's own instructions (the tunnel's id, ping answers) are not in it,
-  nor the web app's answers to a login the server asked for (argument
-  values, not keys).
-- **Not recorded: a desktop's raw port.** A client of the operator's own
-  speaks to the server through the port end to end (RDP's and SSH's
-  encrypted): core relays bytes it cannot read. Only the web app's
-  desktops are recorded.
-- **A terminal's**: every session of a [terminal](#terminal) task, the web
-  terminal's and each client's of its raw port (a terminal's bytes are
-  plain: core reads both), from its open to its end. An **asciicast v2**,
-  which asciinema plays (`asciinema play file.cast`): a header line (its
-  size, when it began, a title: `terminal · <client> · stream <n>`), then
-  an event a line, `[seconds, code, data]`: `o` what the process wrote,
-  `i` what was typed (a password typed at a prompt too: the terminal does
-  not show it, the recording has it), `r` a new size (`COLSxROWS`: a web
-  terminal's as it is resized). Each event's data is text: bytes cut
-  inside a UTF-8 character go with the next of their direction, and bytes
-  that are not UTF-8 are U+FFFD (the format holds text alone). A process
-  that does not start fails its recording, why in `msg`, as the terminal
-  said it.
-- **Kept as it goes**, in core's recordings bucket
-  (`DESKTOP_RECORDING_BUCKET`, `desktop-recordings`: named when desktops
-  alone were recorded), in parts (`parts/<recording>/<n>`, from 0): one
-  every 5 seconds, or at 4 MiB. A core that stops loses what it had not
-  kept, its last seconds at most. A part the store does not take is tried
-  again at the head of the next; past 32 MiB held, what comes is dropped,
-  whole instructions or events at a time, and counted (`lost`): the
-  recording plays past them.
-- **A desktop's becomes a video** once it ended, where core has an
-  encoder ([guacenc](../../../core-infrastructure/#guacenc--recording-videos-optional)):
-  H.264 in MP4 (`video/<recording>.mp4`), drawn by `guacenc` at the
-  desktop's size, a tenth to a fiftieth of its parts' bytes. Its keys are
-  kept beside it first (`keys/<recording>.json`: guacd's first `sync`, and
-  each `key` instruction's keysym, pressed and timestamp), then its parts
-  are deleted. Core converts one at a time, the oldest first, those made
-  before it had an encoder too. An encoder that does not answer is asked
-  again later, the pauses growing; one that fails a recording 5 times
-  leaves it as it was, its parts kept and played as before. Without an
-  encoder none is converted. A terminal's is not: it is small already.
-- **Its record** (`desktop_recordings`, named likewise): its number in the
-  task, from 1; its `format` (`guac`, a desktop's; `asciicast`, a
-  terminal's); who opened it and when (an operator's id and name; none for
-  a raw terminal client) and its `client` as the task's streams say it
-  (`web: <user>`, or the client's address); a terminal's `stream`; the
-  settings a desktop opened with, as the web app sent them; its size (a
-  desktop's display in pixels, a terminal's columns and rows); its parts
-  and their bytes; how long it plays (a desktop's from guacd's first frame
-  to its last, a terminal's to its last event); and its state:
-  `RECORDING`, `SAVED` once it ended, or `FAILED`, not opened (nothing
-  recorded). How it ended (`end`): `closed` (the web app closed the
-  desktop or the terminal, or a raw client left), `desktop` (guacd ended
-  it: the server's end, or an error, its message in `msg`), `process`
-  (the terminal's process ended: its exit in `msg`, `exit 0`),
-  `task_ended` (the task was stopped), `reset` (the minion lost the
-  terminal's stream), `core_stopped` (core stopped while it recorded: a
-  sweep each minute ends a recording whose core has not written its record
-  for 2 minutes, as far as its parts go) or `not_opened` (why, in `msg`).
-  A desktop's video (`video`): `CONVERTING`, `CONVERTED` (its bytes,
-  `video_size`) or `FAILED` (why, in `video_error`); none until it is
-  converted.
-  The task counts its recordings (`MinionTask.recordings`), and its live
-  updates say it as one starts, ends or is deleted.
-- **Read** by anyone of the operation, viewers too: GraphQL
-  `recordings(taskId, last, before)`, a task's, the latest first;
-  `GET /api/v1/recordings/{id}`, one's file, an attachment
-  (`desktop-<front>-<task>-<number>.guac`, or
-  `terminal-<task>-<number>.cast`, `application/x-asciicast`), its parts
-  one after another; a converted one's video
-  (`desktop-<front>-<task>-<number>.mp4`, `video/mp4`, in ranges, to seek
-  in), and `GET /api/v1/recordings/{id}/keys` its keys. One still
-  recording reads as far as core kept it.
-- **Kept until the operation is deleted**, after the task ends. An
-  operator deletes one that ended (`deleteRecording`), its parts, video
-  and keys with it. A retention cleanup
-  ([Storage](../../../storage/#retention-cleanups)) deletes the files of
-  those that ended long ago, but those of tasks marked important, and keeps
-  their records, marked cleaned up (`cleanedAt`): such a one is listed
-  still, no longer plays, and its file answers 410.
-- **In the web app**, a desktop or terminal task's Recordings tab lists
-  them, downloads one's file and plays one, what was typed beside it, line
-  by line, each line playing from where it began. A desktop's plays in
-  Guacamole's player as it is read, or, converted, as a video in the
-  browser's own player, its keys read as Guacamole's player reads them. A terminal's plays in xterm.js, as the
-  Terminal tab draws one, at its sizes: pauses past 2 seconds are skipped
-  unless turned off, at 1× to 16×, its keys named (`<Up>`, `<Ctrl+C>`). Its
-  output also downloads as text (`terminal-<task>-<number>.txt`): the
-  lines the terminal showed, scrollback and all, wrapped lines joined,
-  without colours, made in the browser by xterm.js. A full-screen
-  program's screens (an editor, `top`) are not in it, they are drawn on the
-  terminal's other screen; what the shell wrote around them is.
 
 ## Reverse tunnel
 
@@ -930,6 +625,10 @@ sequenceDiagram
   `room` (core's is the default). From then on the stream is any other: the
   same items, windows and closes. A result other than open resets the
   connection, as the destination refusing it would.
+- **Bytes before the reply.** A minion may send a stream's first bytes
+  with its `tunnel`, within the default room: core keeps them while it
+  connects, writes them to the destination once connected, and acks them
+  then; a connect that fails drops them.
 - **The destination is core's alone.** `host` and `to` carry no `num`: the
   task the minion gets says where to listen, never where core sends what
   comes. Core checks them as a destination when it queues the task, and
@@ -949,7 +648,9 @@ sequenceDiagram
   it says it does, its front and the destination, the last stream number
   and how many streams it
   opened, the task's `max_streams`, `timeout` and bandwidth cap, who opened
-  it and when) while the task runs.
+  it and when) while the task runs. The last stream number is kept before
+  core connects a stream, one write at a time for the highest so far: a
+  burst of the minion's connections costs a write or two, not one each.
   A restart takes up the tasks still running: their streams went (the
   minion's next word of each is answered with a close), new ones open, and
   an old one is never connected again. One kept from a reverse SOCKS proxy,
@@ -986,6 +687,24 @@ tunnel_listen = {       ; minion → core: the task's listener is up
 
 The minion sends it once its listener is up, after the task's ack; again,
 it changes nothing.
+
+### Minions behind a minion
+
+A tunnel reaches minions core cannot reach itself, with no item of its
+own:
+
+- **Reverse minions**: a reverse port forward on minion A whose
+  destination is a reverse channel's address (one over HTTP, say), and a
+  minion B built with A's address and the forward's port as its
+  connection, which checks in through A. [Delegation](../delegation/)
+  does it without a tunnel: A serves the channel's transport itself.
+- **Bind minions**: a `bind-persistent` channel whose targets can name a
+  proxy dials minion B behind A through A's SOCKS tunnel, B's target's
+  proxy being `socks5://core:41001` (core's address as the channel
+  reaches it). A's tunnel on a port of its own (`tunnel 41001`) and kept
+  open (`stop_idle` 0s, or B's target always connected), so the address
+  holds. A target that names A as its [delegate](../delegation/) has A
+  dial B itself.
 
 ## UDP
 
@@ -1048,12 +767,12 @@ tunnel_datagram = {     ; both: one datagram of a UDP stream
 
 | Kind | A tunnel's items go |
 |---|---|
-| `reverse-call` | in the minion's check-ins and core's replies, as fast as they go: core's replies say when to come back ([`poll`](../#mechanics-by-connection-kind)): at once while tunnel items go either way, within 250 ms with a stream open and nothing under way, within 1 s while the task runs (or waits for its ack) with no stream open, so a new stream opens within about a second. A minion with tunnel items of its own (its host's bytes, an ack) checks in at once, skipping its sleep. With no tunnel task, on its schedule. |
+| `reverse-call` | in the minion's check-ins and core's replies, as fast as they go: core's replies say when to come back ([`poll`](../#mechanics-by-connection-kind)): at once while the reply carries tunnel items; within 250 ms with a stream open and nothing under way while bytes went either way (or a stream opened) in the last 5 s, 500 ms after 5 s with none, 1 s after 10 s, so a quiet shell costs a check-in a second and its first key after the quiet waits that long; within 250 ms when tunnel items wait that a reply had no room for (never at once: a reply that carried nothing of the tunnels does not bring the minion straight back); within 1 s while the task runs (or waits for its ack) with no stream open, so a new stream opens within about a second. A minion with tunnel items of its own (its host's bytes, an ack) checks in at once, skipping its sleep. With no tunnel task, on its schedule. |
 | `reverse-persistent` | as they come, pushed both ways (core waits 5 ms for more of a client's bytes, to send them as one message) |
 | `bind-call` | in core's calls, called again at once while a stream has bytes either way: only for a minion that keeps its sockets between calls. A page does not, and leaves the kind out of the command's `kinds`. |
 | `bind-persistent` | as `reverse-persistent`, while connected |
 
-A [terminal](#terminal) or a [desktop](#desktops) works on each kind, slowly
+A [terminal](#terminal) or a [desktop](../../tunnel-fronts/#desktops) works on each kind, slowly
 where every key and screen update waits for the minion's next message
 (`reverse-call`): the web app says so, and refuses nothing.
 
@@ -1078,10 +797,14 @@ restart goes on with it. Core enforces it alone, the minion unchanged:
   that fills at the cap and holds a second of it (64 KiB at least): a
   stream's bytes wait while it is empty, and core wakes the session once it
   filled.
-- **What the minion sends** core lets through by the room its acks give: no
-  more than the cap allows then, none while the tunnel is over it, and
-  another ack gives more once it allows. A capped tunnel's windows do not
-  grow: the cap, not the window, holds it back.
+- **What the minion sends** core lets through by the room its acks give,
+  out of a second bucket, one for all of the tunnel's streams: each ack
+  takes the room it gives from it as it is given (and bytes past what acks
+  gave, a stream's first room, as they come), so the acks of every stream
+  together give no more than the cap allows, none while the tunnel is
+  over it, and another ack gives more once it allows. Room a stream that
+  ends did not use goes back. A capped tunnel's windows do not grow: the
+  cap, not the window, holds it back.
 - **Datagrams** over the cap are dropped, either way, as UDP drops what
   does not fit.
 
@@ -1114,8 +837,10 @@ restart goes on with it. Core enforces it alone, the minion unchanged:
   opened, the minion's reply (result, `bound`, `msg`; a reverse port
   forward's, core's connect, its own address and why, which the minion
   never hears; a process's program, whether it ran in a terminal, its exit;
-  an accept's who came), when and how it ended (`done`, `not_opened`, `no_reply`,
-  `client_reset`, `reset`, `lost`, `task_ended`, `core_stopped`) and the
+  an accept's who came), when and how it ended (`done`, `not_opened`,
+  `no_reply`: no reply in time, or given up, nothing of it heard for 15
+  minutes while core waited on it; `client_reset`, `reset`, `lost`,
+  `task_ended`, `core_stopped`) and the
   bytes each way. None is stored: once the task ends, or is stopped, its
   streams go and the tab says so. The bytes themselves are never kept.
 - **What a tunnel came to**, kept with its task as its tunnel closes (the
@@ -1126,7 +851,7 @@ restart goes on with it. Core enforces it alone, the minion unchanged:
   `minion_tunnel_streams`: core drops that collection as it starts.
 - **A desktop's recordings**, kept past the task's end, until the
   operation is deleted or a retention cleanup takes their files
-  ([Recordings](#recordings)).
+  ([Recordings](../../tunnel-fronts/#recordings)).
 - **The operation's Ports** (a page of its own): every operational port in
   use, the latest opened first: what it serves, its session, who opened it
   and when, its streams; searched by the port, the session's number, who
@@ -1153,6 +878,8 @@ restart goes on with it. Core enforces it alone, the minion unchanged:
 | A SOCKS client waiting for its stream to open | the command's `timeout` (10 s by default) and 30 s more |
 | What core reads of a client ahead of the minion's ack | the minion's room, 1 MiB at most |
 | Sent and not acked, or a window shut, before core sends again (or probes) | its session's round trip and four times its spread: 5 s at least, a minute at most |
+| A stream core waits on with nothing of it heard from the minion | 15 minutes (`StreamGiveUp`), then core resets it; checked every 15 s |
+| The least piece of a stream's bytes core sends while it has more | 1 KiB, or half of what a message has for tunnels when that is under 2 KiB |
 | A stream's window core gives, as it grows | 4 MiB; 32 MiB over a tunnel's streams together; a capped tunnel's, not at all |
 | Stream numbers core takes for a port's task at a time | 1000 (`StreamBlock`): one write for a thousand streams |
 | A capped tunnel's burst | a second of its cap, 64 KiB at least |
@@ -1170,235 +897,14 @@ restart goes on with it. Core enforces it alone, the minion unchanged:
 | Ended streams a running tunnel lists | the latest 1000 (every open one too); none once its task ended |
 | A tunnel with no stream open, before core stops it | the task's `stop_idle` (by default `1h` for a `tunnel`, never for a `reverse_tunnel`); checked every 15 s |
 
-## Future cases
-
-:::note[Status]
-The tunnel items checked against the cases past SOCKS, port forwards and
-reverse port forwards, with a change for each gap. Every change is built;
-what a case still lacks, it says.
-:::
-
-**What holds.** A stream is general already: bytes in order each way,
-offsets and a window, a half close, every item safe to send twice, a
-reconnect that loses nothing. It carries a shell, a unix socket or a pipe
-as it carries TCP. And core speaks the front while the minion only
-opens and relays, so a new front is core's work alone, now that the front
-is core's to pick ([The tunnel commands](#the-tunnel-commands)).
-
-**What is narrow.** Nothing the cases below take. Fronts bound to build commands, an older minion misreading an
-open it did not fully understand, an open to a TCP host and port alone, a
-stream that said nothing past its bytes, and ICMP were narrow too:
-[the changes](#the-changes) widened them.
-
-### The cases
-
-✓ the items carry it today · ~ with a small addition · ✗ not as they are ·
-– not involved. **Open**: what a `tunnel` can name. **Bytes**:
-`tunnel_data`, `tunnel_ack` and `tunnel_close`. **Datagrams**:
-`tunnel_datagram`. **Control**: what a stream says besides its bytes, and
-how it ended. **Front**: what core puts in front. **Needs**: the
-[changes](#the-changes) it takes.
-
-| Case | Open | Bytes | Datagrams | Control | Front | Needs |
-|---|---|---|---|---|---|---|
-| HTTP proxy | ✓ | ✓ | – | – | ✓ | none: built ([HTTP proxy](#http-proxy)) |
-| Reverse dynamic SOCKS | ✓ | ✓ | – | – | ✗ dropped | dropped: too dangerous ([Design notes](#design-notes)) |
-| A VPN front | ✓ TCP | ✓ | ✓ UDP, ICMP | – | ✓ a front of core's | none: built ([VPN Front](../../vpn-front/)) |
-| Scans through SOCKS | ✓ | ✓ | – | – | ✓ | none: [8](#8-stream-numbers-without-a-write-each) built |
-| Unix sockets | ✓ | ✓ | – | – | ✓ a forward to a path | none: built ([Unix sockets and named pipes](#unix-sockets-and-named-pipes)) |
-| Named pipes | ✓ | ✓ byte mode | – | – | ✓ a forward to a pipe | none: built; a message's end, a key to come |
-| An interactive shell | ✓ a process | ✓ | – | ✓ size, signals, exit code | ✓ a terminal | none: built ([Terminal](#terminal)) |
-| ICMP | ✓ an icmp stream | – | ✓ echo messages, port 0 | – | ✓ the VPN front | none: built ([6](#6-icmp)) |
-| Options of a stream | ✓ source, TLS | ✓ | – | – | ✓ | none: built; a socket's options, keys to come |
-| Reverse minions behind a minion | ✓ | ✓ | – | – | ✓ | none |
-| Bind minions behind a minion | ✓ | ✓ | – | – | ✓ | none: a target's proxy, where its channel takes one |
-| SOCKS5 `BIND` | ✓ an accept | ✓ | – | ✓ who came | ✓ | none: built ([SOCKS](#socks)) |
-| Bulk copies over a fast pivot | ✓ | ✓ both sides' windows grow | – | – | ✓ | none: [9](#9-timing-that-follows-the-link) built |
-| Slow links | ✓ | ✓ both sides' resends follow the link | ✓ | – | ✓ | none: [9](#9-timing-that-follows-the-link) and the [cap](#bandwidth-cap) built |
-
-### Each case
-
-- **HTTP proxy**: built ([HTTP proxy](#http-proxy)): `CONNECT`, and plain
-  requests (`GET http://…`), for the tools that speak no SOCKS (WinHTTP,
-  npm); the minion's side a SOCKS proxy's.
-- **Reverse dynamic SOCKS** (`ssh -R` with no destination): dropped. A
-  host behind the minion reached core's networks
-  through it, behind a password core made, which crossed the minion in the
-  clear: whoever held the minion's host learned it, and reached all of
-  core's network ([Design notes](#design-notes)). What stays is a reverse
-  port forward to one destination the operator picks.
-- **A VPN front** (a TUN with a user-space TCP/IP stack, as ligolo-ng's
-  proxy has, so the operator's whole system routes into the minion's
-  networks): each TCP connection the stack sees is a stream to its
-  address, the minion's reply deciding the stack's answer (open: the
-  handshake completes; refused: a reset; unreachable: ICMP's unreachable;
-  timed out: nothing). Each UDP flow is an association. ICMP takes change
-  [6](#6-icmp). The front is core's alone ([1](#1-the-front-a-core-param)). Its TUN is a client of
-  core's on the operator's machine, `logos-vpn`, chosen over a WireGuard
-  peer in core and Headscale: built ([VPN Front](../../vpn-front/)).
-- **Scans through SOCKS** (`nmap -sT`, netexec, proxychains sweeps): work,
-  each probe a stream, its reply the port's state (refused: closed; timed
-  out: filtered). A stream's number costs no write ([8](#8-stream-numbers-without-a-write-each): a
-  thousand at a time); a round trip opens it, and `max_streams` bounds how
-  many go at once.
-- **Unix sockets** (`/var/run/docker.sock`, an SSH agent's socket, a
-  database's local one): built ([Unix sockets and named
-  pipes](#unix-sockets-and-named-pipes)): a forward whose destination is the
-  path, `docker -H tcp://core:41003 ps`, where the command opens `unix`.
-- **Named pipes** (`\\.\pipe\name`, or another host's over SMB,
-  `\\host\pipe\name`): as a unix socket, a pipe kind of open. A byte-mode
-  pipe is a stream as it is; a message-mode one would need each message's
-  end said (a key of `tunnel_data`, which an older minion now refuses
-  rather than misreads, [3](#3-an-open-refused-not-misread)).
-- **An interactive shell** (a PTY): built
-  ([Terminal](#terminal)): a process kind of open (the program, its args,
-  the terminal's size), and what it says besides bytes ([Controls](#controls):
-  the size again, a signal, the exit code). Its bytes are a stream's:
-  offsets, a window, a reconnect that loses nothing. In front, a terminal in
-  the web app, or an operational port that speaks the bytes raw. It runs on
-  every connection kind, slowly over a polling one (said, not refused); a
-  host with no terminal to give runs it on pipes.
-- **ICMP** (ping, `nmap -sn`; traceroute would need each datagram's TTL
-  too): `tunnel_datagram` names a port, which ICMP has none of. An ICMP
-  kind of stream (change [6](#6-icmp)), its datagrams echo messages with no port,
-  sent from an unprivileged ICMP socket of the minion's. SOCKS carries no
-  ICMP: the VPN front uses it ([VPN
-  Front](../../vpn-front/#icmp)).
-- **Options of a stream**: built: a source address on a host with
-  two networks (`source`, every front's) and TLS to a forward's destination
-  (`tls`), keys of the open where the command opens them; an older minion
-  refuses them, never connects plainly ([3](#3-an-open-refused-not-misread)). A socket's own options
-  (keep-alive, no delay) would be keys the same way.
-- **Reverse minions behind a minion**: today. A reverse port forward on
-  minion A whose destination is a reverse channel's address (one over
-  HTTP, say), and minion B, built
-  with A's address and the forward's port as its connection, checks in
-  through A. [Delegation](../delegation/) does it without a tunnel: A
-  serves the channel's transport itself.
-- **Bind minions behind a minion**: today, through a channel whose
-  targets can name a proxy. A `bind-persistent` channel dials minion B
-  behind minion A through A's SOCKS tunnel, B's target's proxy
-  (`socks5://core:41001`, core's address as the channel reaches it:
-  `logos-core-dev` in the dev stack). A's tunnel on
-  a port of its own (`tunnel 41001`) and kept open (`stop_idle` 0s, or B's
-  target always connected), so the address holds. A target that names A as
-  its [delegate](../delegation/) has A dial B itself.
-- **SOCKS5 `BIND`** (a tool asks the proxy to take one connection back, as
-  active FTP does): built ([SOCKS](#socks)): the minion
-  listens within a stream core opened, which has two replies (where it
-  listens, then who came): an `accept` kind of open, its second word a
-  `tunnel_ctl`.
-- **Bulk copies over a fast pivot**: a stream goes at most a window each
-  round trip. Core's window grows now, to 4 MiB, while the minion fills it
-  and the client keeps up, and a minion's may grow the same way
-  ([9](#9-timing-that-follows-the-link)).
-- **Slow links** (a DNS channel, a dead drop, two pivots deep): every item
-  can go twice and the offsets keep order, so slowness loses nothing.
-  Both sides' waits for an ack follow the session's round trip now, and
-  core wakes the session itself ([9](#9-timing-that-follows-the-link)). How much of a scarce link
-  a tunnel takes is the [bandwidth cap](#bandwidth-cap).
-
-### The changes
-
-#### 1. The front, a core param
-
-The actions `tunnel` and `reverse_tunnel` say which way the
-tunnel goes, and the front is a core param, no `num`, which core adds to
-every command of either ([The tunnel commands](#the-tunnel-commands)). A new
-front is core's work alone: no factory release, no minion built again. A
-build no longer limits the kind of port its minion serves; it never limited
-where the minion connects (only core holds a forward to its destination).
-`socks_proxy`, `port_forward` and `reverse_port_forward` went: a build made
-before has no tunnel command, and is built again for one. `stop_idle` is
-core's param too, not a factory's.
-
-#### 2. What a command opens
-
-`opens` on a tunnel command, `tcp` and `udp` (one that says none opens
-`tcp` alone), checked by core before it opens anything ([The tunnel
-commands](#the-tunnel-commands)). The kinds of [4](#4-opens-of-more-kinds) joined it: `unix`, `pipe`,
-`source`, `tls`, `process` and `accept`, and `icmp` ([6](#6-icmp)).
-
-#### 3. An open refused, not misread
-
-An open is [read strictly](#streams): one with a key its
-receiver does not know, or that does not read though its `task` and
-`stream` do, is answered with result 7, unsupported (SOCKS: command not
-supported; HTTP: 501). The one exception to ignoring keys
-([Changing these formats](../#changing-these-formats)), for the one item
-that has the host act.
-
-#### 4. Opens of more kinds
-
-An open's `kind`: `unix` and `pipe`, to its `path` ([Unix sockets and
-named pipes](#unix-sockets-and-named-pipes)), with results not found (8)
-and denied (9), and a target narrowing what its tunnel commands open (a
-Linux build has no pipes); `process` (kind 3, the [terminal](#terminal)
-front: keys 11 to 13 and the reply's `terminal`) and `accept` (kind 4,
-SOCKS5's [`BIND`](#socks)), with result 10, in use; and `icmp` (kind 5,
-[6](#6-icmp)).
-
-#### 5. Controls and an end, for shells
-
-Past its open, a stream says bytes, and its close a reason: an exit code
-in a key a close does not have would be dropped without a word.
-
-`tunnel_ctl` (28, [Controls](#controls)) says the rest, both
-ways, numbered and acked (`tunnel_ack`'s `ctl`), in order and none lost:
-toward the minion the terminal's size and a signal; from it the exit code,
-before its eof, and an accept's who came.
-
-#### 6. ICMP
-
-`tunnel_datagram` names a port, which ICMP has none of.
-
-An `icmp` stream (kind 5, [4](#4-opens-of-more-kinds)), its datagrams ICMP
-echo messages with no port ([VPN Front](../../vpn-front/#icmp) has its
-items). The minion sends them from an unprivileged ICMP socket (Linux's
-ping sockets, where the host allows them; Windows' `IcmpSendEcho2`), and
-sends back what answers, an unreachable among them.
-
-#### 7. Bytes with the open
-
-In core: [bytes with the open](#streams): a forward's, a plain HTTP
-request's and a terminal's first bytes go with the
-stream's `tunnel`, before the
-minion's reply, within the default room. A SOCKS
-client waits for its reply; it would gain only from core answering before
-the minion did, which scans cannot have (every port would look open).
-
-#### 8. Stream numbers without a write each
-
-Core takes a port's stream numbers a thousand at a time,
-and a restart goes on past the last thousand ([Operational
-ports](#operational-ports)).
-
-#### 9. Timing that follows the link
-
-Core's half: its wait for an ack follows the session's round
-trip (5 s at least), it wakes the session itself when something is to go
-again, and the room it gives a stream grows while the minion fills it and
-the client keeps up ([Streams](#streams)).
-
-The minion's half is its own: a wait that follows its own measured round
-trip (RFC 6298, say), and room for core that grows while its host keeps
-up. The contract leaves both to each side: no item changes.
-
-### What needs no change
-
-- **One side opens a task's streams.** A rule of each task: a mechanic
-  whose streams both sides open (a shell with its own forwards) can number
-  them apart in its own action (core's odd, the minion's even).
-- **Codes extend.** A result a receiver does not know reads as failed, a
-  close reason as a reset, an item as `unknown_item`.
-- **Pacing is core's.** Each side fills its own messages, so the
-  [bandwidth cap](#bandwidth-cap) is core's alone.
-
-**Left out**: a channel dialing through a SOCKS port (it works today where
-a channel's target names a proxy), and one front over several minions.
-Minions relaying for each other are [Delegation](../delegation/).
-
 ## Design notes
+
+**A stream is general.** Bytes in order each way, offsets and a window, a
+half close, every item safe to send twice, a reconnect that loses
+nothing: a stream carries a shell, a unix socket or a pipe as it carries
+TCP, and a datagram stream UDP or pings. What a new kind of open needs is
+a `kind` and the keys it reads (read strictly, below); what a stream says
+besides its bytes, a `tunnel_ctl` key.
 
 **The front is core's.** A tunnel's minion lends one thing, its host: its
 network one way or the other, or a process on it. It opens what each
@@ -1409,26 +915,6 @@ proxy, a terminal, a VPN) is core's work alone, with no factory release
 and no minion built again. Actions named after fronts (`socks_proxy`,
 `port_forward`) had a command serve one front, a minion that could carry a
 forward unable to, and every new front a protocol action and a rebuild.
-
-**A session's port comes back; a new one is a cold one.** An operator's
-tools hold a tunnel's port (a `proxychains` line, a saved RDP connection,
-a browser's proxy): opened again, the same tunnel on the same port keeps
-them working, so core offers it before any other. Without that, the first
-free port went to every new tunnel, and the range's first ports carried
-nearly all of them, each seen by whatever watches the network in front of
-core. Heat counts takings, not time held: a port's heat says how often
-tools were pointed at it, and a count that only grows still spreads new
-tunnels evenly, each cold port taken until it is as warm as the rest.
-
-**What an RDP desktop still shows its server.** Its defaults say nothing
-of the operator (above), but a desktop is still guacd's, not Windows'
-own client, and a server's logs can tell: each connection comes from
-127.0.0.1 where the minion forwards to its own host's port; the graphics
-offered have no H.264 (guacd cannot decode it); the sign-in itself
-(Security 4624 type 3 and 10, RCM 1149, LSM 21 to 25), and on a desktop
-edition of Windows the console's user put out of their session. What is
-done in the session leaves what it leaves for any client. These are
-inherent, not settings.
 
 **An open is read strictly.** A receiver ignores the keys it does not know,
 so either side can add optional ones; for data and acks that is right. An
@@ -1464,19 +950,6 @@ a program and relays its terminal; the raw port and the web terminal are
 core's, as SOCKS is: another front (a recorded session, a terminal shared
 by two operators) would need no minion built again.
 
-**Core records a desktop, not guacd.** guacd can record a session itself,
-but into files on its own disk: core would need to share a volume with it,
-which a chart that runs guacd as a Deployment of its own does not give.
-Core relays every byte of a desktop anyway, and writes what guacd would,
-in guacd's format: the same player plays it, and the parts go to the
-object store core keeps the minions' files in.
-
-**Parts, never joined.** An object in the store is written whole, and a
-recording grows for hours: parts of a few seconds keep what a core that
-stops loses small, and read one after another they are the recording, so
-nothing joins them, and no join is left half done by a core that
-stopped.
-
 **No reverse SOCKS.** A reverse SOCKS front, built at first and then
 dropped, let a tool on the minion's side reach anywhere in core's network, behind a
 password core made for the task. The password crossed the minion's network
@@ -1502,7 +975,9 @@ runs, and what the tunnel came to with its task.
 minion's listener with no one asking: the minion opens it at once, rather
 than ask core for a number and wait. Each task's streams stay one side's,
 so neither side numbers a stream the other does, and every other rule
-holds as it was.
+holds as it was. A mechanic whose streams both sides open (a shell with
+its own forwards) would number them apart in its own action: core's odd,
+the minion's even.
 
 **A UDP source is a stream.** Core sends a source's datagrams from a
 socket of the stream's own, so what the destination answers is that
@@ -1520,3 +995,19 @@ in both directions at once: `off` and `next` make every item safe to send
 again, on every kind, and a window bounds what each side holds of a stream
 whose reader is slower than its writer, which a TCP connection's own window
 otherwise hides from the minion until its memory fills.
+
+**Given up as TCP gives up.** Every item can go again, so core never
+learns from one message that the minion went: a minion killed, or a
+session lost, leaves its streams waiting, their clients connected, their
+resends every minute, and the task's `stop_idle` held by streams that
+will not end. Fifteen minutes of nothing heard of a stream core waits on
+is what TCP's own retries take before a connection is given up: long
+enough for any link that still carries messages, short enough that a
+dead minion's tunnel ends. A stream with nothing waiting is not given up:
+a shell left at its prompt sends nothing either way and is still there.
+
+**A quiet tunnel polls slower.** A minion that polls costs core a message
+each check-in, a write among it, whether or not bytes go. A tunnel used
+now wants 250 ms; one left at a prompt for minutes does not, and a second
+between check-ins costs its next key no more than a second. Core says the
+pace in each reply's `poll`, so the minion needs nothing new for it.

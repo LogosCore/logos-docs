@@ -47,9 +47,11 @@ media = {
   parts, each an item: its payload a run of the frame's bytes (1 byte at
   least), `offset` where the run starts, `size` the whole frame's on every
   part, and the frame's `track`, `ts` and `key` on each. Parts may go in
-  different messages and come in any order, each once; core puts the frame
-  together and passes on only a whole one. A frame over 4 MiB goes in no
-  item: the minion drops it.
+  different messages and come in any order, each once, none overlapping
+  another; core puts the frame together and passes on only a whole one,
+  every byte of it from a part. A part that overlaps one core has (sent
+  again, or cut otherwise) adds nothing, and a frame comes in 8192 parts
+  at most. A frame over 4 MiB goes in no item: the minion drops it.
 - **A count alone.** An item with no payload carries `dropped` alone (1 at
   least; no `offset`, `size` or `key`): the frames of the track the minion
   dropped while none went to carry the count.
@@ -86,8 +88,9 @@ media = {
 - **Parts that do not all come.** A message lost on the way loses its parts
   too. Core drops a frame it has only some parts of once a later frame of
   its track is whole, or once 10 seconds passed since its first part, and
-  counts it as dropped by core; it keeps 16 MiB of a stream's unfinished
-  frames at most, the oldest dropped past it.
+  counts it as dropped by core. It keeps 64 of a stream's unfinished
+  frames at most, and 16 MiB of what came of them (their parts' bytes,
+  with a little for each frame and part), the oldest dropped past either.
 - **Ending.** A `cancel` ends the stream: the minion stops capturing, sends
   what waits if it fits, and the task's done part, `ok` (a stream runs
   until stopped, as a tunnel does, so Stop, or core's own after

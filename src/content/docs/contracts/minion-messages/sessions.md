@@ -155,7 +155,9 @@ hello_response = {
    process. A temporary id serves one `hello`. A `hello` again under it
    within 10 minutes (its reply lost on the way) gets the same
    `hello_response`, and no other session opens; after that it no longer
-   opens. Under the build id each `hello` opens a session: a minion that
+   opens. One that opened no session (core failed while it was handled)
+   leaves the temporary id free for the `hello` again. Under the build id
+   each `hello` opens a session: a minion that
    skips staging sends its `hello` again as the same message, which gets
    the reply it got.
 3. Core answers with `hello_response`: the **session id**. Every message after
@@ -163,7 +165,11 @@ hello_response = {
    as long as the process runs.
 
 **The fields.** `os` and `arch` are required: core answers a `hello`
-without them with `bad_message` (`HelloItem.Validate`). A minion says its
+without them with `bad_message` (`HelloItem.Validate`). What it says is kept
+on the session and read with each of its messages, so core bounds it, far
+past any host's: each text 4 KiB, `x` 64 KiB, 1 024 addresses, 256
+connections (a `connection_update` too); a `hello` past them gets
+`bad_message`. A minion says its
 machine id too, a source and a value together: it always knows one (it
 falls back as far as a random id), though core takes a `hello` without it.
 `pid` is the minion's process, 0 or left out for a minion with none of its
@@ -341,10 +347,15 @@ How a claim works:
    and the session is open. The session **takes the claim's keys** (the new
    ones from the stage, or the build's own) and the `hello`'s host and
    process; core answers `hello_response` with the claimed `sid` and records
-   the restart. No session keys are built into a minion: only the build's
-   own, as always. In its next message core asks the new process which of
-   the session's running tasks it has (a [`reack`](../tasks-and-results/#tasks-the-minion-lost)):
-   those the process before ran end, unless it acks them.
+   the restart. Its connections are the new process's: the ones its `hello`
+   says, else its build's; the earlier process's list goes, and a place past
+   the new one is no longer said. No session keys are built into a minion:
+   only the build's own, as always. The earlier holder's persistent
+   connections no longer serve the session: what core pushes goes to the
+   new process. In its next message core asks the new process which of the
+   session's running tasks it has (a [`reack`](../tasks-and-results/#tasks-the-minion-lost),
+   asked until a message carrying it got across): those the process before
+   ran end, unless it acks them.
 3. A claim core does not honour (the session closed, of another build, or
    unknown) **opens a new session** instead, as a `hello` without `sid` does:
    the minion works, and `hello_response` says which session it got.
@@ -399,9 +410,17 @@ Sessions page, "Last seen" is green while a session is on time or connected
 (a persistent connection serving it open), yellow once it is late and gray
 once it is lost, and its filter picks any of the three: "on time or
 connected", "late", "lost". Its tooltip shows the round trip the minion
-last said ([`roundtrip_time`](#hello)), when it said one. Core records a session connected when its first
-persistent connection opens and clears it when its last closes, and as core
-starts, since the connections went with the process before.
+last said ([`roundtrip_time`](#hello)), when it said one. Core records a session connected when its minion
+first speaks over a persistent connection of its own, and clears it when its
+last closes, when another process claims the session, and as core starts,
+since the connections went with the process before.
+
+Every message is a check-in. A busy session's (a tunnel's, a media
+stream's, many a second) are written every 5 seconds at most: its last
+seen and the time it goes late move by that much at most. One that changes
+anything else (a schedule said, another address or path, a session archived
+or about to be purged) is written at once, and an address's count of
+messages takes the ones left unwritten.
 
 ## Connections
 

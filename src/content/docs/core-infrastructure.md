@@ -135,7 +135,7 @@ MongoDB resolves the database engine decision listed as pending in the
     as it passed);
   - `desktop-recordings`: the desktops' and the terminals' recordings,
     each in parts as core kept it
-    ([Recordings](../contracts/minion-messages/tunnels/#recordings));
+    ([Recordings](../contracts/tunnel-fronts/#recordings));
   - `operation-files`: the files operators keep in an operation, in
     groups, on its Distributions page, each as it was uploaded.
 - **Volumes**: each bucket keeps its objects in volumes of its own, and a
@@ -257,7 +257,7 @@ saying which (channel-core's clients).
 ## guacd — Desktops
 
 - **Role**: Apache Guacamole's proxy daemon, which draws the tunnels'
-  [desktop fronts](../contracts/minion-messages/tunnels/#desktops) (RDP, VNC,
+  [desktop fronts](../contracts/tunnel-fronts/#desktops) (RDP, VNC,
   SSH, Telnet) for the web app. Core opens each desktop's session there and
   relays it to the web app's Guacamole client over the desktop's socket;
   guacd speaks the protocol to the desktop's server through core's
@@ -274,7 +274,7 @@ saying which (channel-core's clients).
   tunnel's streams list names each desktop's connections by its
   operator.
   guacd records nothing either: core records each desktop as it relays it
-  ([Recordings](../contracts/minion-messages/tunnels/#recordings)).
+  ([Recordings](../contracts/tunnel-fronts/#recordings)).
 - **Image**: `logos-guacd` (`logos-core/deploy/guacd`), guacamole-server,
   patched (an RDP desktop's workstation name and client OS, its
   time zone reaching the server, and a connection abandoned as its user
@@ -293,7 +293,7 @@ saying which (channel-core's clients).
 ## guacenc — Recording videos (optional)
 
 - **Role**: makes a video of each desktop's recording once it ended
-  ([Recordings](../contracts/minion-messages/tunnels/#recordings)), a tenth
+  ([Recordings](../contracts/tunnel-fronts/#recordings)), a tenth
   to a fiftieth of its size: `guacenc`, guacamole-server's own, draws it,
   and ffmpeg encodes it as H.264 in MP4. A [media
   stream's](../contracts/task-results-and-actions/#media_stream) recording

@@ -78,11 +78,13 @@ In this order, so core reads no body for a request it will refuse:
    at most 64 KiB; **204** again when core had nothing to say), and nothing
    in it runs twice: a channel retrying a request it is unsure of, or a
    minion sending again a request whose reply did not come, gets what was
-   lost. Past that, within the 24 hours core remembers message ids, it is a
+   lost; one that comes while core still handles the first waits for it.
+   Past that, within the 24 hours core remembers message ids, it is a
    replay → **409**. With core's cache unavailable, every message is
    handled.
 5. **Handling.** Core takes the message's items and makes its reply. A
-   failure of core's own (its store) → **500**.
+   failure of core's own (its store) → **500**, and the message's id stays
+   free: sent again, it is handled.
 
 ## Response
 
@@ -137,8 +139,9 @@ the status.
   to 2 minutes, and the minion's message sent again gets its reply.
 - A channel may send a request again when it does not know whether core
   got it: nothing in it runs twice, and within 10 minutes it gets the reply
-  core gave (a reply of at most 64 KiB; past that size, or that time, a
-  409).
+  core gave (a reply of at most 64 KiB, waiting for it while core still
+  handles the first; past that size, or that time, a 409: [Freshness and
+  replay](../minion-messages/wire-format/#freshness-and-replay)).
 
 ## Go SDKs
 
