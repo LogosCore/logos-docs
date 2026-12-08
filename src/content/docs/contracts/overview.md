@@ -107,7 +107,7 @@ Every contract in this section follows the same baseline:
 | [Module Management](../module-management/) | Configuration, actions, status values | Core → Module | Prototype |
 | [Field Types](../field-types/) | The field description and types every schema uses: where each type may be used, its JSON and CBOR forms | Core ↔ Module, Core → Minion | Built |
 | [Module Logs](../module-logs/) | The live log tail | Core ↔ Module | Prototype |
-| [HTTP Sync](../channel-core-sync/) | The sync call | Channel ↔ Core | Built; channels are not authenticated yet |
+| [HTTP Sync](../channel-core-sync/) | The sync call | Channel ↔ Core | Built |
 | [Minion Connection Schema](../minion-connection/) | What a minion is given to reach a channel, per connection kind | Channel → Core | Built |
 | [Connections](../channel-core-connections/) | The connection kinds, the control link, connection sockets, targets, failover | Channel ↔ Core | Built |
 | [Agentless Channels](../agentless-channels/) | `bind` kinds whose channel acts as the minion | Channel ↔ Core | Built |

@@ -214,16 +214,10 @@ An agentless channel is not blind:
   [secrets](../channel-core-connections/#the-connection-schema-by-kind).
 
 Run one where you would run an agent. Its link to core carries those keys
-and credentials, so it needs TLS (core behind nginx) and
-channel authentication: mTLS or a shared secret, planned, not built
-([HTTP Sync](../channel-core-sync/)). Until channel authentication is
-built, run an agentless channel only where its link to core is private:
-core's Docker network, or a VPN.
-
-## Open questions
-
-- **Channel authentication**: mTLS or a shared secret, needed before an
-  agentless channel runs outside core's own network.
+and credentials, so it needs TLS (core behind nginx); core opens the link
+only to the instance that registered over the broker (its [link
+secret](../module-lifecycle/#the-link-secret)), so the link's safety is the
+broker's: `amqps`, or a private network to it.
 
 ## Design notes
 

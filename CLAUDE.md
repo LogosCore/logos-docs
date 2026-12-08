@@ -140,7 +140,9 @@ writing about it.
   Task Results and Actions; a removal's `connection_update` says the place
   it took out, `removed`: Sessions).
 - **The sync call** carries the sealed frame as the raw body with
-  `Logos-Message-Id`, `Logos-Build-Id` and `Logos-Channel-Instance` headers;
+  `Logos-Message-Id`, `Logos-Build-Id`, `Logos-Channel-Instance` and
+  `Logos-Link-Secret` headers (the secret core gives an instance in every
+  register reply, which every module endpoint requires: Module Lifecycle);
   core answers 200 with its reply or 204 with none, 409 for a replay and 422
   for a frame that does not open, among others (HTTP Sync). A message sent
   again within 10 minutes gets the reply it got: core keys this on the

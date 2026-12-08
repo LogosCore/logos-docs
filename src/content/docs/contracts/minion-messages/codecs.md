@@ -182,9 +182,11 @@ much: a result with 200 000 bytes of `ls -laR` output, plaintext:
 A WebSocket each instance of a translating factory keeps open to core,
 beside its control-plane session, as a channel keeps its [control
 link](../../channel-core-connections/#the-control-link-and-connection-sockets-formats):
-`GET /api/factory/link`, with `Logos-Factory-Instance`, behind the same
-registration gate (an instance not registered, dead or blocked gets
-**403**). Frames are binary CBOR maps with numbered keys, key 0 the frame's
+`GET /api/factory/link`, with `Logos-Factory-Instance` and the instance's
+[link secret](../../module-lifecycle/#the-link-secret) (`Logos-Link-Secret`),
+behind the same registration gate (an instance not registered, dead or
+blocked, or a handshake without its secret, gets **403**; a newer link
+replaces the instance's own only with it). Frames are binary CBOR maps with numbered keys, key 0 the frame's
 type; liveness is the control link's (pings every 30 seconds, a socket
 silent for 90 dropped), and the factory opens it again, backing off.
 
@@ -327,9 +329,10 @@ core starts waits, and what the minion sends is refused.
   minions, so it could open their staging, and their sessions, before.
   Core sends a call only to an instance of the build's own factory module,
   never another.
-- **The link carries keys and plaintext**: it has the control link's gate,
-  and channel authentication, when it comes, applies to it too; encryption
-  between core and its modules is the deployment's.
+- **The link carries keys and plaintext**: it has the control link's gate
+  and its [link secret](../../module-lifecycle/#the-link-secret), so only the
+  instance that registered over the broker gets it; encryption between core
+  and its modules is the deployment's.
 - **A factory's suite is its own to get right.** Core does not check it;
   the build shows the suite's name and that it is the factory's.
 

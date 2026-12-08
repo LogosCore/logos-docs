@@ -16,9 +16,9 @@ concern and outside this contract ([Writing a
 Channel](../../guides/writing-a-channel/) shows one).
 
 The endpoint sits outside core's operator API (`/api/v1`): no session, no CSRF
-token. Nothing authenticates the channel yet; core admits a request by the
-instance id the channel asserts (the registration gate, below). nginx forwards
-it with the rest of `/api/`.
+token. Core admits a request by the instance id the channel names and the
+[link secret](../module-lifecycle/#the-link-secret) core gave that instance
+(the registration gate, below). nginx forwards it with the rest of `/api/`.
 
 ## Request
 
@@ -29,6 +29,7 @@ Content-Length: 1048698
 Logos-Message-Id: c4ca4238-a0b9-4382-8dcc-509a6f75849b
 Logos-Build-Id: 550e8400-e29b-41d4-a716-446655440000
 Logos-Channel-Instance: http-main
+Logos-Link-Secret: hR3t8U0p…
 Logos-Peer-Address: 203.0.113.7
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 
@@ -42,6 +43,7 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 | `Logos-Message-Id` | yes | A UUIDv4, new for every request (`protocol.NewID`): it names the request in logs. Core keeps nothing by it: a request sent again is the minion's message sent again, which core knows by the minion's own message id inside the ciphertext (step 4). |
 | `Logos-Build-Id` | yes | The id the message is sent under, as a lowercase UUID: the build's, the temporary id staging gave the minion, or its session's. The header's name is older than sessions; it carries any of the three. |
 | `Logos-Channel-Instance` | yes | The sending channel's registered instance id, for the registration gate. At most 128 characters. |
+| `Logos-Link-Secret` | yes | The [link secret](../module-lifecycle/#the-link-secret) core gave the instance in its latest registration: what proves the request is that channel's. |
 | `Logos-Peer-Address` | no | The IP address the channel got the message from, when its transport has one: the minion's host as the channel's network sees it (its NAT's outside address, say), or the client a proxy the channel trusts forwarded for. The channel's observation, not the minion's claim. Core keeps it as the session's external address, with the history of every one it was seen from; anything that is not an IP address is ignored. |
 | `traceparent` | no | [W3C Trace Context](https://www.w3.org/TR/trace-context/). Core returns it on the reply; an invalid one is ignored. |
 
@@ -57,8 +59,11 @@ In this order, so core reads no body for a request it will refuse:
 2. **Registration gate.** `Logos-Channel-Instance` must be a channel
    instance in status `registered`, via the [Module
    Lifecycle](../module-lifecycle/) contract, that declared a [minion
-   connection schema](../minion-connection/): one that carries minions. An
-   unknown, deregistered, dead or blocked instance → **403**, and so is a
+   connection schema](../minion-connection/): one that carries minions, and
+   `Logos-Link-Secret` must be its [link
+   secret](../module-lifecycle/#the-link-secret). An unknown, deregistered,
+   dead or blocked instance → **403**, and so is a request without the
+   instance's secret, a
    channel that declared none (one that only [distributes
    files](../file-distribution/#declaring-it)) or another module type.
    Registry unavailable → **503** (fails closed). Core caches a positive
@@ -102,7 +107,7 @@ Logos-Build-Id: 550e8400-…
 | **200** | The body is core's reply: ciphertext for the minion. |
 | **204** | Core has nothing for the minion. |
 | **400** | A header missing or malformed, a body that does not read, or an empty body. |
-| **403** | `Logos-Channel-Instance` is not a registered channel that carries minions: unknown, deregistered, dead or blocked, or one that declared no minion connection schema. |
+| **403** | `Logos-Channel-Instance` is not a registered channel that carries minions (unknown, deregistered, dead or blocked, or one that declared no minion connection schema), or `Logos-Link-Secret` is not its link secret. |
 | **409** | A replay: core saw the minion's message before and no longer keeps its reply. |
 | **413** | The body is over the size limit. |
 | **415** | The body is not `application/octet-stream`. |
@@ -177,7 +182,10 @@ the status.
 - **One message per request.** A raw body cannot carry several messages
   without framing. Sync relay is one minion request to one core call, so
   nothing is lost; a batching transport would get a contract of its own.
-- **Channel authentication** (planned, shared secret or mTLS) signs the
-  method, path, the `Logos-*` headers and the body. mTLS needs nothing more.
+- **A link secret, not signatures or mTLS.** The secret rides beside the
+  instance header over the TLS core's front has: it proves the sender is
+  the registered process without certificates to issue and rotate, and
+  without signing each request's body. It comes from the broker, where the
+  module already proves who it is (its RabbitMQ credentials).
 - **AMQP.** An AMQP message is also headers plus a body, so the same shape
   carries over if the data plane ever moves onto a queue.

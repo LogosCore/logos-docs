@@ -354,15 +354,16 @@ cannot read its registry. A
 handshake missing a header gets **400**, as does a socket of another kind
 than the two, or a `bind-persistent` one naming no open; a socket naming an
 open core is not waiting for, or one another socket took, gets **409**. An
-optional `traceparent` passes as on the sync call. When [channel
-authentication](../channel-core-sync/) comes (mTLS or a shared
-secret), it applies to the handshakes: a socket authenticates once, when it
-opens.
+optional `traceparent` passes as on the sync call. Both handshakes carry
+the instance's [link secret](../module-lifecycle/#the-link-secret)
+(`Logos-Link-Secret`): without it, **403**, as for an instance not
+registered, and a newer control link replaces the instance's own only with
+it. A socket authenticates once, when it opens.
 
 | Endpoint | Handshake headers |
 |---|---|
-| `GET /api/channel/link`: the control link | `Logos-Channel-Instance` |
-| `GET /api/channel/connection`: a connection socket | `Logos-Channel-Instance`; `Logos-Connection-Kind` (`reverse-persistent` or `bind-persistent`); `Logos-Open-Request` (`bind-persistent`: the `open` it answers); `Logos-Peer-Address` (the minion's address: as on the sync call for `reverse-persistent`, the one dialed for `bind-persistent`) |
+| `GET /api/channel/link`: the control link | `Logos-Channel-Instance`; `Logos-Link-Secret` |
+| `GET /api/channel/connection`: a connection socket | `Logos-Channel-Instance`; `Logos-Link-Secret`; `Logos-Connection-Kind` (`reverse-persistent` or `bind-persistent`); `Logos-Open-Request` (`bind-persistent`: the `open` it answers); `Logos-Peer-Address` (the minion's address: as on the sync call for `reverse-persistent`, the one dialed for `bind-persistent`) |
 
 **Frames** are binary messages, each one CBOR map with numbered keys, as the
 [minion protocol](../minion-messages/wire-format/#registry) has

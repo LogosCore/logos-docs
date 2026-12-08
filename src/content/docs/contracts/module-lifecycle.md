@@ -192,6 +192,7 @@ Reply `payload`:
   "registered": true,
   "heartbeat_interval_seconds": 30,
   "heartbeat_grace_misses": 3,
+  "link_secret": "hR3t8U0p…",
   "config": {
     "policy": {},
     "feature_flags": {},
@@ -204,7 +205,9 @@ Reply `payload`:
 ```
 
 Core persists the registration in its module registry (MongoDB) and may now issue
-management RPC to `rpc_queue`. `config.policy` and `config.feature_flags` are
+management RPC to `rpc_queue`. `link_secret` is new at every registration:
+the instance's requests to core's module endpoints carry it from now on
+([The link secret](#the-link-secret)). `config.policy` and `config.feature_flags` are
 always empty today.
 
 `config.management` is present when the module sent a manifest. It is the same
@@ -324,6 +327,42 @@ Errors: `unknown_instance`, `validation_failed` (a malformed payload, or no
 `instance`).
 
 ---
+
+### The link secret
+
+An instance id names a module; anyone who knows it could send it. So core
+gives the process that registered over the broker a **link secret** in every
+`module.register` reply (`link_secret`: 32 bytes from a CSPRNG, base64url),
+and takes the instance's requests to its module endpoints only with it, in
+`Logos-Link-Secret` (`protocol.HeaderLinkSecret`) beside the header naming
+the instance:
+
+| Endpoint | With |
+|---|---|
+| `POST /api/channel/sync`, the [sync call](../channel-core-sync/) | every request |
+| `GET /api/channel/connection`, a [connection socket](../channel-core-connections/#the-control-link-and-connection-sockets-formats) | its handshake |
+| `GET /api/channel/link`, the [control link](../channel-core-connections/#the-control-link-and-connection-sockets-formats) | its handshake |
+| `GET /api/factory/link`, a [factory link](../minion-messages/codecs/#the-factory-link) | its handshake |
+
+- **A request without the instance's secret is refused as an unknown
+  instance is**: **403**, saying nothing of the instance. A newer control
+  link or factory link replaces the instance's own only with it, so nobody
+  who learns an instance id can take its calls, the credentials and keys
+  they carry, or a factory's plaintext.
+- **New at every registration, the one before still taken.** Core keeps
+  only hashes (SHA-256): of the latest secret and of the one before, so a
+  link the module opens as it registers again, with the earlier one, is
+  taken. A socket authenticates once, when it opens: one opened before a
+  registration again stays.
+- **The trust root is the broker.** Only a process that registers over
+  RabbitMQ, with its credentials, gets a secret: the secret is as safe as
+  that link (`amqps`, or a private network, keeps it from the wire).
+- **In the Go SDKs** module-core's lifecycle client keeps each instance's
+  latest (`lifecycle.LinkSecret(instance)`), and channel-core's sync,
+  connection and link clients and factory-core's factory link send it with
+  every request; a module built on them does nothing more. Before the first
+  registration a request has none, and is refused as an unregistered
+  instance's is.
 
 ## Liveness state machine
 

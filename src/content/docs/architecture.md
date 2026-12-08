@@ -164,9 +164,10 @@ guards on the background jobs that lack them.
 
 - **Minion → channel**: the internet side. Each channel owns its listener.
 - **Channel → core** (the sync call, connection sockets, the control link):
-  no authentication today. Core admits only registered, unblocked instances,
-  by the instance id the channel asserts. A factory's link is admitted the
-  same way.
+  core admits only registered, unblocked instances, each with the [link
+  secret](../contracts/module-lifecycle/#the-link-secret) core gave it as it
+  registered over the broker: an instance id names a module, the secret
+  proves it is that module. A factory's link is admitted the same way.
 - **Operator → core**: through nginx. JWT sessions (local login, or single
   sign-on through OIDC), CSRF protection on every change, and roles.
 - **Core and modules → RabbitMQ**: one broker account, shared today.
