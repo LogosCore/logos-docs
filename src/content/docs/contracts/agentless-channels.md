@@ -216,8 +216,9 @@ An agentless channel is not blind:
 Run one where you would run an agent. Its link to core carries those keys
 and credentials, so it needs TLS (core behind nginx); core opens the link
 only to the instance that registered over the broker (its [link
-secret](../module-lifecycle/#the-link-secret)), so the link's safety is the
-broker's: `amqps`, or a private network to it.
+secret](../module-lifecycle/#the-link-secret)), which comes over the broker:
+from another host, over TLS (`RABBITMQ_TLS`, [How modules reach
+core](../../core-infrastructure/#how-modules-reach-core)).
 
 ## Design notes
 

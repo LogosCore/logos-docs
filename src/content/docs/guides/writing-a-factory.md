@@ -60,10 +60,14 @@ mgmtSrv, err := newManagement(b, &level) // the factory's own properties and act
 if err != nil {
     log.Fatal(err)
 }
+broker, err := module.BrokerURL(nil) // core's broker, from the environment
+if err != nil {
+    log.Fatal(err)
+}
 schema := buildSchema // a protocol.BuildSchema
 err = factory.Run(ctx, factory.Config{
     Config: module.Config{
-        AMQPURL: amqpURL(), // from RABBITMQ_HOST, _PORT, _USER, _PASSWORD, _VHOST
+        AMQPURL: broker, // module.BrokerURL(nil): RABBITMQ_HOST, _PORT, _USER, _PASSWORD, _VHOST, _TLS
         Identity: lifecycle.Identity{
             ModuleName: "example",
             Instance:   instance, // FACTORY_ID: one per running process
@@ -122,7 +126,7 @@ schema.Crypto = "acme.xchacha"
 schema.Codec = &protocol.BuildCodec{Growth: 120, Overhead: 64, Timeout: "2s"}
 
 err := factory.Run(ctx, factory.Config{
-    Config:  module.Config{AMQPURL: amqpURL, Identity: id},
+    Config:  module.Config{AMQPURL: broker, Identity: id},
     Build:   &schema,
     Builder: builder,
     Codec:   acmeCodec{}, // Inbound, Outbound, Keys
@@ -150,7 +154,7 @@ gets each composite command's code, a `Composer`, by command id:
 
 ```go
 err := factory.Run(ctx, factory.Config{
-    Config:    module.Config{AMQPURL: amqpURL, Identity: id},
+    Config:    module.Config{AMQPURL: broker, Identity: id},
     Build:     &schema,
     Builder:   builder,
     Composers: map[string]factory.Composer{"archive": archive{}},
@@ -179,7 +183,7 @@ code, a `FactoryCommand`, by command id:
 
 ```go
 err := factory.Run(ctx, factory.Config{
-    Config:          module.Config{AMQPURL: amqpURL, Identity: id},
+    Config:          module.Config{AMQPURL: broker, Identity: id},
     Build:           &schema,
     Builder:         builder,
     FactoryCommands: map[string]factory.FactoryCommand{"whois": whois{registry: reg}},

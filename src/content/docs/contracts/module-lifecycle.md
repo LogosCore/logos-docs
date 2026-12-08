@@ -355,8 +355,10 @@ the instance:
   taken. A socket authenticates once, when it opens: one opened before a
   registration again stays.
 - **The trust root is the broker.** Only a process that registers over
-  RabbitMQ, with its credentials, gets a secret: the secret is as safe as
-  that link (`amqps`, or a private network, keeps it from the wire).
+  RabbitMQ, with its credentials, gets a secret: a module on another host
+  reaches the broker over TLS (`RABBITMQ_TLS`, core's front on 5671: [How
+  modules reach core](../../core-infrastructure/#how-modules-reach-core)),
+  so neither crosses a network in clear.
 - **In the Go SDKs** module-core's lifecycle client keeps each instance's
   latest (`lifecycle.LinkSecret(instance)`), and channel-core's sync,
   connection and link clients and factory-core's factory link send it with

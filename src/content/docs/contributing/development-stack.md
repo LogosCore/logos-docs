@@ -79,10 +79,10 @@ curl -s http://localhost:8080/api/v1/enroll \
 | the web app's Vite server (`frontend-dev`) | not published: through nginx | `logos-frontend-dev:5173` |
 | hocuspocus | not published: through nginx | `logos-hocuspocus:1234` |
 | guacd (desktops): `logos-guacd`, built from source the first time (FreeRDP and the rest, about ten minutes) | not published: core alone | `logos-guacd:4822` |
-| RabbitMQ | `localhost:5672`; its management UI <http://localhost:15672> | `logos-rabbitmq:5672` |
-| MongoDB | `localhost:27018` | `logos-mongodb:27017` |
-| Redis | `localhost:6379` | `logos-redis:6379` |
-| SeaweedFS's S3 gateway | <http://localhost:8333> | `logos-seaweedfs-s3:8333` |
+| RabbitMQ | `localhost:5672` (on `127.0.0.1`); its management UI <http://localhost:15672>; AMQP over TLS through nginx on 5671, as a module on another host reaches it | `logos-rabbitmq:5672` |
+| MongoDB | `localhost:27018` (on `127.0.0.1`) | `logos-mongodb:27017` |
+| Redis | `localhost:6379` (on `127.0.0.1`) | `logos-redis:6379` |
+| SeaweedFS's S3 gateway | <http://localhost:8333> (on `127.0.0.1`) | `logos-seaweedfs-s3:8333` |
 | core's operational ports (tunnels' fronts) | `OPERATIONAL_PORTS` on `127.0.0.1`, TCP and UDP; `OPERATIONAL_PUBLISH` names another address of the host | |
 | Keycloak (`make sso`) | <http://keycloak.localhost:8180> | `keycloak.localhost:8180` |
 

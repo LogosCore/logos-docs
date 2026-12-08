@@ -316,6 +316,7 @@ convention; a `.env` file may fill in what the environment does not set
 | `LOGOS_CORE_CA_FILE`, `LOGOS_CORE_CERT_SHA256`, `LOGOS_CORE_TLS_INSECURE` | none: the system's trust | How channel-core's clients trust core's certificate over HTTPS: module-core's `coretls`, which `syncclient`, `connclient` and `linkclient` use when given no client of their own ([How modules reach core](../../core-infrastructure/#how-modules-reach-core)). |
 | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_VHOST` | `localhost`, `5672`, `logos`, `/` | Core's RabbitMQ, for the control plane: the defaults are core's dev stack's, seen from the host. |
 | `RABBITMQ_PASSWORD` | none: required | Its password (logos-core's `RABBITMQ_DEFAULT_PASS`). No default could fit, so a channel does not start without it. |
+| `RABBITMQ_TLS` | `false` | `true`: AMQP over TLS to core's front (5671) from another host, trusting its certificate as the `LOGOS_CORE_*` settings say. module-core's `module.BrokerURL` reads all of these. |
 | `LOG_FORMAT` | `json` | `json` or `text`, on stderr. |
 | `CORE_SYNC_TIMEOUT` | `30s` | `reverse-call`: how long a sync call waits for core. Keep it below how long the minions wait for a reply (a `request_timeout` in the channel's schema, 40 s say), or a minion gives up on a reply on its way. |
 

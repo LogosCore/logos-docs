@@ -69,6 +69,12 @@ graph TD
 - **Connections**: Core Server, Channel Modules, Factory Modules, all over AMQP.
   Today they share one broker account. Per-module accounts and queue
   permissions are planned.
+- **Reached**: on core's own network, plain AMQP on 5672, which the host
+  alone publishes (`127.0.0.1`); from another host, AMQP over TLS on 5671 at
+  core's front, which ends the TLS with its own certificate and passes the
+  connection on ([How modules reach core](#how-modules-reach-core)). What
+  crosses the broker (credentials in build requests, link secrets) never
+  crosses a network in clear.
 
 See [AMQP Routing Conventions](../contracts/amqp-conventions/) for the queues and exchanges.
 
@@ -163,7 +169,9 @@ MongoDB resolves the database engine decision listed as pending in the
 ## nginx — Core's front
 
 - **Role**: the entrypoint for operators and modules: TLS (and HTTP/2) on
-  443, plain HTTP on 80, and routes:
+  443, plain HTTP on 80, AMQP over TLS on 5671 (core's RabbitMQ, for modules
+  on another host: the TLS ends here, with the HTTPS certificate, and the
+  connection goes on in plain AMQP on core's network), and routes:
   - `/api/` (the APIs, and the channels' sync call) → core;
   - the WebSockets, each with its upgrade and a day's timeouts: the wiki
     (`/api/v1/ws/wiki/` → hocuspocus), GraphQL subscriptions, the VPN
@@ -190,6 +198,7 @@ MongoDB resolves the database engine decision listed as pending in the
   | `LOGOS_HTTP` | `serve` | plain HTTP serves the app (`serve`), or redirects to HTTPS (`redirect`); `/healthz` answers either way |
   | `LOGOS_TLS_CERT`, `LOGOS_TLS_KEY` | `/etc/nginx/certs/tls.crt`, `tls.key` | the certificate to serve |
   | `LOGOS_TLS_PIN` | `auto` | whether clients pin the certificate: `auto` when no authority the image knows signs it (a self-signed one), `always`, `never` |
+  | `LOGOS_AMQP` | `rabbitmq:5672` | core's RabbitMQ, `host:port`, for AMQP over TLS on 5671 (modules on another host); `off` leaves 5671 closed |
 
 - **Certificates**: the one mounted at `LOGOS_TLS_CERT` and `LOGOS_TLS_KEY`.
   Without one, the image makes a self-signed certificate for
@@ -224,6 +233,21 @@ its front over HTTPS. Nothing else
 of core's stack is reached: a module on another host needs core's URL and
 its RabbitMQ, no store.
 
+**The broker's settings**, the same in every module (module-core's
+`module.BrokerURL`):
+
+| Setting | Default | |
+|---|---|---|
+| `RABBITMQ_HOST`, `RABBITMQ_PORT` | `localhost`, `5672` (`5671` with TLS) | where the broker is: RabbitMQ on core's network (`logos-rabbitmq`), or core's front from another host |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | `logos`, none: required | core's `RABBITMQ_DEFAULT_USER` and `RABBITMQ_DEFAULT_PASS` |
+| `RABBITMQ_VHOST` | `/` | |
+| `RABBITMQ_TLS` | `false` | `true`: AMQP over TLS (`amqps`), to the front's 5671, trusting its certificate as the settings below say: one certificate serves both HTTPS and AMQP |
+
+A module on core's network keeps plain AMQP; one on another host sets
+`RABBITMQ_HOST` to core's front and `RABBITMQ_TLS=true`, and the 5672 and
+15672 RabbitMQ publishes stay on the host (`127.0.0.1`), as do MongoDB,
+Redis and S3.
+
 When core or its RabbitMQ restarts, a module registers again on its own
 (module-core's `module.Run`): it reconnects to the broker with backoff, and
 since every call to core has a deadline, a register or
@@ -236,7 +260,8 @@ reconnects.
 
 A front whose certificate no system trusts (a self-signed one) takes one of
 three settings, the same in every module (module-core's `coretls`, used by
-channel-core and factory-core for every request to core):
+channel-core and factory-core for every request to core, and by `module.Run`
+for AMQP over TLS):
 
 | Setting | The module trusts |
 |---|---|
@@ -328,7 +353,9 @@ saying which (channel-core's clients).
 
 ## Deployment
 
-- **Docker Compose** (`logos-core/docker-compose.yml`) runs the development
+- **Docker Compose** (`logos-core/docker-compose.yml`) publishes RabbitMQ
+  (5672, 15672), MongoDB, Redis and S3 on `127.0.0.1` alone, and the front
+  on 8080, 8443 and 5671 (AMQP over TLS). It runs the development
   stack: core (`core-dev`, rebuilt as its code changes), the web app,
   hocuspocus, guacd, guacenc and nginx (the `development` profile), RabbitMQ, MongoDB, Redis,
   SeaweedFS (master, volume, filer and S3 gateway), and Keycloak (the `sso`
@@ -338,7 +365,10 @@ saying which (channel-core's clients).
   registers with core when it starts.
 - **Kubernetes**: a Helm chart (`logos-core/deploy/helm/logos`, with a kind
   configuration for local clusters) deploys core, its stores, guacd, guacenc (when enabled) and RabbitMQ.
-  Modules are not in it.
+  Modules are not in it. Its RabbitMQ takes AMQP over TLS on 5671 itself
+  (a certificate the chart makes, or the Ingress's: `rabbitmq.auth.tls`),
+  which modules outside the cluster reach as the deployment exposes it
+  (`rabbitmq.service.type`); plain 5672 stays inside the cluster.
 
 ### Built-in process marks
 
