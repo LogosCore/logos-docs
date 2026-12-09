@@ -27,6 +27,7 @@ afternoon, each turned off or deleted alone. A key has:
 | **Max role** | `VIEWER` or `OPERATOR` (never `ADMIN`): in each operation the key has the lower of this and its owner's role |
 | **Allow writes** | off: every tool that changes something is refused |
 | **Commands** | *No commands* (the default): giving a minion a command or stopping one is refused, whatever writes allow; the results are read either way. *Commands, ask first*: each command waits in the session's console until an operator approves it, 30 minutes at most ([Tasks awaiting approval](../../contracts/minion-messages/tasks-and-results/#tasks-awaiting-approval)). *Commands, without asking*: each goes to the minion at its next check-in. With either, an optional list of the only command ids it may give (`shell`, `screenshot`); none listed: any a session's minion takes. An operator's role is still needed. |
+| **Allow tunnels** | off (the default): a command that opens a tunnel (a proxy, a forward, a VPN, a desktop) or a delegate is refused. On, with *Commands, without asking* alone (a tunnel opens its port as it is queued, so it cannot wait for approval): the agent opens proxies and forwards for its own tools (`open_proxy`). |
 
 The key's authority is worked out at every call, from its owner as they are
 then: remove the person from an operation, or their roles, and the key
@@ -59,6 +60,7 @@ By area (each tool's description is in its schema, the guides in the
 | Minion commands | `find_session_tasks`, `get_minion_task`, `list_session_commands` | `set_task_important`; with commands allowed: `queue_minion_task`, `cancel_minion_task` |
 | Files from minions | `read_minion_file` (text, strings, hex, a picture as an image), `find_minion_files` | `attach_minion_file_to_wiki_document`; with commands allowed: `create_task_file` |
 | File browser | `browse_files`, `search_files` (what the team's minions have seen; nothing runs) | with commands allowed: `run_file_action` (list, walk, volumes, download, upload; not delete) |
+| Tunnels | `find_tunnels` (proxies, forwards, reverse forwards, VPNs), `get_tunnel_streams` (what went through one) | with tunnels allowed: `open_proxy` (a SOCKS or HTTP proxy, a forward) |
 | Recordings | `find_recordings`, `read_terminal_recording` (a terminal's screen, or what was typed; live ones as far as they came), `read_desktop_keys` (what was typed in a desktop) | `attach_recording_to_wiki_document` (a terminal's text, a desktop's video) |
 | Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
 | Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
@@ -116,6 +118,10 @@ By area (each tool's description is in its schema, the guides in the
   team's notes; giving a minion a command runs code on a target. A person
   who lets an agent keep the wiki has not let it act on the network, so
   the two are separate switches, and commands are off until turned on.
+- **Why tunnels apart from commands.** A command runs once and its line
+  can be read; a tunnel stays open and gives whatever runs on the agent's
+  machine a path into the target's network. Letting an agent run commands
+  does not let it pivot.
 - **Why asking first.** A list of commands narrows which commands, not
   which uses of them: `shell whoami` and a destructive shell line are the
   same command. Asking first puts a person between the agent's decision

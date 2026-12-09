@@ -32,7 +32,7 @@ findings, the task board, the wiki and the timeline.
 | File browser | ✓ | ✓ a folder, search | ~ a folder, search; with commands allowed, list, walk, volumes, download, upload (not delete) |
 | Terminals, desktops, live media | ✓ | ✓ WebSockets (terminal frames, Guacamole, media frames) | ~ a live terminal followed through its recording, read only |
 | Recordings | ✓ | ✓ a task's and an operation's, files, keys, audio map, cut | ~ list; a terminal as text (screen, typed); a desktop's typed keys; onto a wiki page. Not media |
-| Tunnels, VPN, ports, listeners | ✓ | ✓ | – |
+| Tunnels, VPN, ports, listeners | ✓ | ✓ | ~ list (ports, reverse forwards, VPNs), their streams; with tunnels allowed, open a proxy or a forward. Not VPN keys, routes, caps |
 | Builds | ✓ | ✓ make, cancel, log, artifacts, `buildChanged` | – |
 | Targets (agentless channels) | ✓ | ✓ | – |
 | Channel endpoints | ✓ | ✓ with export | – |
