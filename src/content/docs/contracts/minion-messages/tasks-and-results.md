@@ -246,7 +246,9 @@ is in [Field Types](../../field-types/#types).
   op, each an ordinary task; one with no `op` never goes out.
 - A [factory command](../../factory-commands/)'s task never goes out: the session's factory runs it, taking none of the minion's room.
 - A task queued with a time waits in core until then
-  ([Scheduled tasks](#scheduled-tasks)).
+  ([Scheduled tasks](#scheduled-tasks)), and one an agent gives through a
+  key that needs approval until an operator approves it
+  ([Tasks awaiting approval](#tasks-awaiting-approval)).
 
 ### Scheduled tasks
 
@@ -269,6 +271,26 @@ open), its factory's code called, or offered to its factory.
   drops its time (`runMinionTaskNow`): it goes on at once.
 - **The minion learns nothing of it**: it gets the task at its time, as
   any task, so a minion of any build takes one.
+
+### Tasks awaiting approval
+
+An AI agent gives a task through MCP with an agent key that allows
+commands ([Agents and MCP](../../../guides/agents-and-mcp/#agent-keys)).
+When the key asks first, core keeps the task **awaiting approval**
+(`AWAITING_APPROVAL`), nothing of it gone anywhere, as a scheduled one.
+
+- **Any operator of the operation decides**, in the session's console:
+  **Approve** (`approveMinionTask`) lets it go on as one queued then
+  would, or wait scheduled when it has a time that has not come;
+  **Reject** (`rejectMinionTask`) cancels it, its reason saying who did.
+  The task keeps who decided and when. An agent decides nothing.
+- **30 minutes** at most: nobody having decided, core cancels it ("not
+  approved within 30 minutes").
+- **What cannot be scheduled cannot wait**: core's own commands and a
+  tunnel's are refused to such a key.
+- **Stop** cancels it at once. A session's row says how many of its tasks
+  await approval (`MinionSession.awaitingApproval`).
+- **The minion learns nothing of it**, as of a scheduled task.
 
 ## Acknowledging
 

@@ -3,9 +3,10 @@ title: "Agents and MCP"
 ---
 
 An AI agent works in core through its MCP endpoint, with an *agent key* a
-person makes for it: it reads and records findings and the minion sessions,
-keeps the task board and the wiki, and writes up what happened, as a delegate of that person
-and never more than they may do. This guide says how a key is made and
+person makes for it: it reads and records findings, reads the minion
+sessions and their results (and, when its key allows, gives minions
+commands), keeps the task board and the wiki, and writes up what happened,
+as a delegate of that person and never more than they may do. This guide says how a key is made and
 narrowed, what the endpoint offers and the rules it keeps.
 [API and MCP Coverage](../api-coverage/) maps what an agent can reach
 against the web app and the API; a script uses the API instead
@@ -25,6 +26,7 @@ afternoon, each turned off or deleted alone. A key has:
 | **Operations** | the operations it may act in; none listed: every one its owner is a member of. A filter, never a grant: listing an operation its owner is not in gives nothing. The Public wiki is never filtered out. |
 | **Max role** | `VIEWER` or `OPERATOR` (never `ADMIN`): in each operation the key has the lower of this and its owner's role |
 | **Allow writes** | off: every tool that changes something is refused |
+| **Commands** | *No commands* (the default): giving a minion a command or stopping one is refused, whatever writes allow; the results are read either way. *Commands, ask first*: each command waits in the session's console until an operator approves it, 30 minutes at most ([Tasks awaiting approval](../../contracts/minion-messages/tasks-and-results/#tasks-awaiting-approval)). *Commands, without asking*: each goes to the minion at its next check-in. With either, an optional list of the only command ids it may give (`shell`, `screenshot`); none listed: any a session's minion takes. An operator's role is still needed. |
 
 The key's authority is worked out at every call, from its owner as they are
 then: remove the person from an operation, or their roles, and the key
@@ -53,6 +55,7 @@ By area (each tool's description is in its schema, the guides in the
 | Operations, focus | `list_operations`, `get_operation_summary`, `get_user_focus` | – |
 | Hosts | `find_hosts`, `get_host` | `create_host`, `update_host` |
 | Minion sessions | `find_sessions`, `get_session` | `set_session_description` |
+| Minion commands | `find_session_tasks`, `get_minion_task`, `list_session_commands` | `set_task_important`; with commands allowed: `queue_minion_task`, `cancel_minion_task` |
 | Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
 | Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
 | Task board | `find_tasks`, `get_task` | `create_task`, `update_task`, `change_task_stage`, `set_task_assignment`, `link_task` |
@@ -77,16 +80,21 @@ By area (each tool's description is in its schema, the guides in the
   `MCP_CALLS_PER_MINUTE`, `MCP_WRITES_PER_MINUTE`); past them a refusal
   says how long to wait. A tool's answer is 60 KB at most, a list's page 25
   rows by default and 50 at most; what is cut is said, never silently
-  dropped. An attachment, or text staged for one, is 25 MiB at most; staged
+  dropped (a task's output is read 16 KB at a time, from its end, a place,
+  or the lines holding a text). Giving or stopping a command counts as a
+  write. A wait for a task to end is a minute at most. An attachment, or text staged for one, is 25 MiB at most; staged
   text waits an hour.
 - **Retries.** Every write tool takes an `idempotency_key`: the same key
   within a day gets the first call's answer again, not a second write.
 - **Focus.** Tools that name no operation work in the one the person has
-  open (`get_user_focus`), and `get_session` with no session in the
-  session they have open.
+  open (`get_user_focus`); `get_session` with no session, and
+  `get_minion_task` with no task, read the session and the console's task
+  they have open.
 - **Attribution.** Every call is kept as an agent action (its tool, whether
   it wrote, how it ended) and shows on the activity rail and the Agents
-  page; what the agent changes is recorded as its owner's, via the key.
+  page; what the agent changes is recorded as its owner's, via the key. A
+  task it gives a minion shows as the agent's, via its owner, in every
+  console ("Claude (via alice)").
 - **Secrets.** Credentials come with their secret material: an agent works
   with what the operation holds.
 - **Refusals** are written for the model: what was wrong and what to do
@@ -99,6 +107,15 @@ By area (each tool's description is in its schema, the guides in the
   alice)"), revocation (turning the agent off leaves the person's scripts),
   and narrowing (a key can only ever be less than its owner): none of it
   works when the agent signs in as the person.
+- **Why commands apart from writes.** Recording a finding changes the
+  team's notes; giving a minion a command runs code on a target. A person
+  who lets an agent keep the wiki has not let it act on the network, so
+  the two are separate switches, and commands are off until turned on.
+- **Why asking first.** A list of commands narrows which commands, not
+  which uses of them: `shell whoami` and a destructive shell line are the
+  same command. Asking first puts a person between the agent's decision
+  and the target, line by line; any operator may answer, so an agent's
+  work does not wait for its owner alone.
 - **Why MCP alone.** Confining agent keys to one route makes what an agent
   can do a matter of routing, checked in one place, rather than a check in
   every resolver.
