@@ -80,7 +80,9 @@ A channel declares the params of its strategies at
 ## Strategies
 
 An operator gives a group its distribution strategies in the app, 100 at
-most. Each strategy:
+most; an agent key that allows writes gives, changes and deletes them
+through the MCP tools, as its owner's, and reads every record
+([Agents and MCP](../../guides/agents-and-mcp/)). Each strategy:
 
 - **holds some of the group's files**, one to 1000, in an order: core picks
   the file of each download among them. A file deleted, or moved to

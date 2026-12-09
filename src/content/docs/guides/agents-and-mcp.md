@@ -5,7 +5,8 @@ title: "Agents and MCP"
 An AI agent works in core through its MCP endpoint, with an *agent key* a
 person makes for it: it reads and records findings, reads the minion
 sessions and their results (and, when its key allows, gives minions
-commands), keeps the task board and the wiki, builds minions, and writes up what happened,
+commands), keeps the task board, the wiki and the operation's files, sets how
+they are handed out, builds minions, and writes up what happened,
 as a delegate of that person and never more than they may do. This guide says how a key is made and
 narrowed, what the endpoint offers and the rules it keeps.
 [API and MCP Coverage](../api-coverage/) maps what an agent can reach
@@ -44,6 +45,8 @@ loses it at once. An app admin's agent is not an app admin.
 | `POST /api/v1/mcp/skills/upload`, `GET /api/v1/mcp/skills/download` | the community skill registry |
 | `POST /api/v1/mcp/build-files` | a build file's raw bytes (multipart: `operationId`, `file`), for a build's file fields; with writes allowed, an operator's role |
 | `GET /api/v1/mcp/builds/{id}/artifact` | a succeeded build's artifact, as a file; an operator's role |
+| `POST /api/v1/mcp/operation-files` | a file kept in the operation, raw bytes (multipart: `operationId`, `groupId` or `groupName`, `file`), as `upload_operation_file` keeps text; with writes allowed, an operator's role; `OPERATION_FILE_MAX_SIZE` at most (2 GiB by default) |
+| `GET /api/v1/mcp/operation-files/{id}` | a file kept in the operation, as it was uploaded, any size; anyone who may see the operation |
 
 An agent key reaches these and nothing else: every other route answers 403
 to it. A person installs the agent skill (`GET /api/v1/mcp/skill`,
@@ -66,6 +69,7 @@ By area (each tool's description is in its schema, the guides in the
 | Channel endpoints | `find_endpoints`, `get_endpoint`, `list_channel_kinds` (the fields an endpoint's values follow) | `create_endpoint`, `update_endpoint` |
 | Builds | `get_build_schema` (the factory kinds: targets, fields, commands, connection parameters), `find_builds`, `get_build` (stages, a page of the log; the request the factory got, when asked), `list_build_files` | `create_build` (the parameters given, or `from_build`: Build again), `cancel_build`, `update_build`, `delete_build`, `delete_build_file`; `POST /api/v1/mcp/build-files`; `GET /api/v1/mcp/builds/{id}/artifact` |
 | Targets | `find_minion_targets`, `get_minion_target` (`get_build` says which of a build's connections take one, `get_session` shows a called session's target, `find_sessions` takes `delegates_for`) | with writes allowed, `disconnect_minion_target`, `remove_minion_target`; with commands allowed without asking too, `add_minion_target`, `update_minion_target`, `check_minion_target`, `connect_minion_target` |
+| Kept files, distributions | `find_file_groups`, `find_operation_files`, `get_operation_file` (its group, the strategies holding it), `read_operation_file` (text, hex, a picture as an image), `find_distribution_channels` (the instances that distribute, and the params each takes), `find_distribution_strategies`, `find_distribution_records` (every fetch, with facets to filter by); `GET /api/v1/mcp/operation-files/{id}` | `upload_operation_file` (text; other bytes over `POST /api/v1/mcp/operation-files`), `rename_operation_file`, `move_operation_file`, `delete_operation_file`, `rename_file_group`, `delete_file_group`, `create_distribution_strategy`, `update_distribution_strategy`, `add_distribution_strategy_files`, `remove_distribution_strategy_files`, `delete_distribution_strategy` |
 | Recordings | `find_recordings`, `read_terminal_recording` (a terminal's screen, or what was typed; live ones as far as they came), `read_desktop_keys` (what was typed in a desktop) | `attach_recording_to_wiki_document` (a terminal's text, a desktop's video) |
 | Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
 | Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
@@ -92,8 +96,9 @@ By area (each tool's description is in its schema, the guides in the
   says how long to wait. A tool's answer is 60 KB at most, a list's page 25
   rows by default and 50 at most; what is cut is said, never silently
   dropped (a task's output is read 16 KB at a time, from its end, a place,
-  or the lines holding a text; a build's log a page at a time, from its
-  end). Giving or stopping a command counts as a
+  or the lines holding a text; a kept file's text the same way; a build's
+  log a page at a time, from its end; a group's strategies one at a time by
+  `strategy_id` when its list is cut). Giving or stopping a command counts as a
   write. A wait for a task to end, or for a target's call, is a minute at most. An attachment, or text staged for one, is 25 MiB at most; staged
   text waits an hour.
 - **Retries.** Every write tool takes an `idempotency_key`: the same key
@@ -112,7 +117,8 @@ By area (each tool's description is in its schema, the guides in the
 - **Secrets.** Credentials come with their secret material, a build's
   values and the request its factory got as the app's tabs show them, and a
   target's values as its form shows them, a secret field included: an agent
-  works with what the operation holds.
+  works with what the operation holds. A file kept in the operation is read
+  and downloaded whole, as a person uploads it.
 - **Refusals** are written for the model: what was wrong and what to do
   instead (a read-only key, a role, a body the wiki could not show), so it
   corrects itself rather than retries.
@@ -146,6 +152,13 @@ By area (each tool's description is in its schema, the guides in the
   writes*: a call acts toward a machine, and it has no console to wait in
   for an approval. Disconnecting and removing a target only stop its
   calls, so *Allow writes* alone, as builds.
+- **Why distributions follow writes.** A strategy is a record: which files
+  a channel hands out, to whom, how many times. Changing it tells Logos's
+  own channel module what to serve, the way a build tells a factory, and
+  nothing acts on a target. So the operation's kept files and their
+  strategies sit behind *Allow writes* and an operator's role, as builds
+  do, and not behind *Commands*. What an agent uploads, downloads or hands
+  out is on the activity rail.
 - **Why asking first.** A list of commands narrows which commands, not
   which uses of them: `shell whoami` and a destructive shell line are the
   same command. Asking first puts a person between the agent's decision
