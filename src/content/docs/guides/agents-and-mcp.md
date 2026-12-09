@@ -58,6 +58,7 @@ By area (each tool's description is in its schema, the guides in the
 | Minion sessions | `find_sessions`, `get_session` | `set_session_description` |
 | Minion commands | `find_session_tasks`, `get_minion_task`, `list_session_commands` | `set_task_important`; with commands allowed: `queue_minion_task`, `cancel_minion_task` |
 | Files from minions | `read_minion_file` (text, strings, hex, a picture as an image), `find_minion_files` | `attach_minion_file_to_wiki_document`; with commands allowed: `create_task_file` |
+| File browser | `browse_files`, `search_files` (what the team's minions have seen; nothing runs) | with commands allowed: `run_file_action` (list, walk, volumes, download, upload; not delete) |
 | Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
 | Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
 | Task board | `find_tasks`, `get_task` | `create_task`, `update_task`, `change_task_stage`, `set_task_assignment`, `link_task` |
@@ -91,7 +92,8 @@ By area (each tool's description is in its schema, the guides in the
 - **Focus.** Tools that name no operation work in the one the person has
   open (`get_user_focus`); `get_session` with no session, and
   `get_minion_task` with no task, read the session and the console's task
-  they have open.
+  they have open; `browse_files` with no session, the folder open in their
+  file browser.
 - **Attribution.** Every call is kept as an agent action (its tool, whether
   it wrote, how it ended) and shows on the activity rail and the Agents
   page; what the agent changes is recorded as its owner's, via the key. A

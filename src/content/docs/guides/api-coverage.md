@@ -29,7 +29,7 @@ findings, the task board, the wiki and the timeline.
 | Minion sessions | ✓ | ✓ list, folders, layout, archive, feedback, identities, `minionSessionChanged` | ~ list (status, os, folder, seen and opened since), read with the latest feedback and identity changes, the description |
 | Minion commands and their results | ✓ | ✓ queue (one session or many), cancel, output, tables, process lists, event sequences, file listings, important marks | ~ list, read (output windows, process lists, tables, event sequences, data; a wait), the commands a minion takes, the star; with commands allowed, queue and cancel |
 | Files from minions, streams | ✓ | ✓ list, strings, download, upload, streams | ~ read (text, strings, hex, a picture as an image), list screenshots and task files, onto a wiki page; with commands allowed, task files. Not streams |
-| File browser | ✓ | ✓ a folder, search | – |
+| File browser | ✓ | ✓ a folder, search | ~ a folder, search; with commands allowed, list, walk, volumes, download, upload (not delete) |
 | Terminals, desktops, live media | ✓ | ✓ WebSockets (terminal frames, Guacamole, media frames) | – |
 | Recordings | ✓ | ✓ list, files, keys, audio map, cut | – |
 | Tunnels, VPN, ports, listeners | ✓ | ✓ | – |
@@ -42,7 +42,7 @@ findings, the task board, the wiki and the timeline.
 | Users, sessions | ✓ | ✓; an API key may not change its owner's password or username, nor end sessions | – |
 | API keys, agent keys | ✓ | ~ read; made and changed from a signed-in session alone | – |
 | Skills | ✓ | ✓ | ~ find, read, publish, download |
-| Where the person is (focus) | ✓ (publishes it: the page, the record, the session and the console's task open) | ✓ | ✓ `get_user_focus` |
+| Where the person is (focus) | ✓ (publishes it: the page, the record, the session, the console's task and the file browser's folder open) | ✓ | ✓ `get_user_focus` |
 
 ## Keeping it in step
 
