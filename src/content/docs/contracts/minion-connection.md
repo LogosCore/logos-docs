@@ -224,7 +224,7 @@ Endpoint values are operation data and are shown to members as they are,
 | Viewer of the operation | list endpoints and get their resolved settings |
 | Operator or admin of the operation | also create, change and delete them |
 | App admin | the same in every operation, member or not |
-| Agent API key | nothing today: agent keys reach core only through MCP, which has no endpoint tools |
+| Agent key | through [MCP](../../guides/agents-and-mcp/) alone, never GraphQL: list endpoints and read one, with the channel kinds' fields; with a key that allows writes, create and change them. Not delete, not export |
 
 In the Public operation every signed-in user counts as an operator.
 

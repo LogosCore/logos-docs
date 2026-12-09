@@ -1165,7 +1165,7 @@ always as an attachment.
 |---|---|
 | Viewer of the operation | see its builds, build records, minions and build files |
 | Operator or admin of the operation | also upload build files and delete ones no build refers to, build, cancel builds, download artifacts and delete them, delete builds |
-| Agent API key | nothing: builds are not on the MCP surface, the only one agent keys reach |
+| Agent key | through [MCP](../../guides/agents-and-mcp/) alone, never GraphQL: as a viewer, read; with a key that allows writes, as an operator, the rest: upload build files, build (from an earlier build too), cancel, describe, delete builds and their artifacts, download artifacts |
 
 App admins can do everything in every operation, and in the Public operation
 every signed-in user counts as an operator.

@@ -5,7 +5,7 @@ title: "Agents and MCP"
 An AI agent works in core through its MCP endpoint, with an *agent key* a
 person makes for it: it reads and records findings, reads the minion
 sessions and their results (and, when its key allows, gives minions
-commands), keeps the task board and the wiki, and writes up what happened,
+commands), keeps the task board and the wiki, builds minions, and writes up what happened,
 as a delegate of that person and never more than they may do. This guide says how a key is made and
 narrowed, what the endpoint offers and the rules it keeps.
 [API and MCP Coverage](../api-coverage/) maps what an agent can reach
@@ -42,6 +42,8 @@ loses it at once. An app admin's agent is not an app admin.
 | `POST /api/v1/mcp/minion-files` | a binary file's raw bytes (multipart: `operationId`, `file`), kept for a command's file param as `create_task_file` keeps text; with commands allowed, 200 MB at most through the front |
 | `POST /api/v1/mcp/stage` | text staged in parts (`stage_text`'s raw form), so a shell can hand over a file without it passing through the model |
 | `POST /api/v1/mcp/skills/upload`, `GET /api/v1/mcp/skills/download` | the community skill registry |
+| `POST /api/v1/mcp/build-files` | a build file's raw bytes (multipart: `operationId`, `file`), for a build's file fields; with writes allowed, an operator's role |
+| `GET /api/v1/mcp/builds/{id}/artifact` | a succeeded build's artifact, as a file; an operator's role |
 
 An agent key reaches these and nothing else: every other route answers 403
 to it. A person installs the agent skill (`GET /api/v1/mcp/skill`,
@@ -61,6 +63,8 @@ By area (each tool's description is in its schema, the guides in the
 | Files from minions | `read_minion_file` (text, strings, hex, a picture as an image), `find_minion_files` | `attach_minion_file_to_wiki_document`; with commands allowed: `create_task_file` |
 | File browser | `browse_files`, `search_files` (what the team's minions have seen; nothing runs) | with commands allowed: `run_file_action` (list, walk, volumes, download, upload; not delete) |
 | Tunnels | `find_tunnels` (proxies, forwards, reverse forwards, VPNs), `get_tunnel_streams` (what went through one) | with tunnels allowed: `open_proxy` (a SOCKS or HTTP proxy, a forward) |
+| Channel endpoints | `find_endpoints`, `get_endpoint`, `list_channel_kinds` (the fields an endpoint's values follow) | `create_endpoint`, `update_endpoint` |
+| Builds | `get_build_schema` (the factory kinds: targets, fields, commands, connection parameters), `find_builds`, `get_build` (stages, a page of the log; the request the factory got, when asked), `list_build_files` | `create_build` (the parameters given, or `from_build`: Build again), `cancel_build`, `update_build`, `delete_build`, `delete_build_file`; `POST /api/v1/mcp/build-files`; `GET /api/v1/mcp/builds/{id}/artifact` |
 | Recordings | `find_recordings`, `read_terminal_recording` (a terminal's screen, or what was typed; live ones as far as they came), `read_desktop_keys` (what was typed in a desktop) | `attach_recording_to_wiki_document` (a terminal's text, a desktop's video) |
 | Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
 | Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
@@ -87,7 +91,8 @@ By area (each tool's description is in its schema, the guides in the
   says how long to wait. A tool's answer is 60 KB at most, a list's page 25
   rows by default and 50 at most; what is cut is said, never silently
   dropped (a task's output is read 16 KB at a time, from its end, a place,
-  or the lines holding a text). Giving or stopping a command counts as a
+  or the lines holding a text; a build's log a page at a time, from its
+  end). Giving or stopping a command counts as a
   write. A wait for a task to end is a minute at most. An attachment, or text staged for one, is 25 MiB at most; staged
   text waits an hour.
 - **Retries.** Every write tool takes an `idempotency_key`: the same key
@@ -102,8 +107,9 @@ By area (each tool's description is in its schema, the guides in the
   page; what the agent changes is recorded as its owner's, via the key. A
   task it gives a minion shows as the agent's, via its owner, in every
   console ("Claude (via alice)").
-- **Secrets.** Credentials come with their secret material: an agent works
-  with what the operation holds.
+- **Secrets.** Credentials come with their secret material, and a build's
+  values and the request its factory got as the app's tabs show them: an
+  agent works with what the operation holds.
 - **Refusals** are written for the model: what was wrong and what to do
   instead (a read-only key, a role, a body the wiki could not show), so it
   corrects itself rather than retries.
@@ -122,6 +128,14 @@ By area (each tool's description is in its schema, the guides in the
   can be read; a tunnel stays open and gives whatever runs on the agent's
   machine a path into the target's network. Letting an agent run commands
   does not let it pivot.
+- **Why builds follow writes.** A build is a record until its artifact
+  leaves: it asks a factory for a minion, and nothing runs anywhere. So
+  builds, and the endpoints a minion is built with, sit behind *Allow
+  writes* and an operator's role, as hosts and credentials do, and not
+  behind *Commands*, which is what acts on a target. What leaves is an
+  operator's, as it is for a person: an artifact's bytes, which hold the
+  minion's keys. Every build, and every artifact taken, is on the activity
+  rail.
 - **Why asking first.** A list of commands narrows which commands, not
   which uses of them: `shell whoami` and a destructive shell line are the
   same command. Asking first puts a person between the agent's decision

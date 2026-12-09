@@ -6,8 +6,8 @@ What each area of Logos offers through each way in: the web app, the API a
 script uses with a personal API key ([Using the API](../using-the-api/)),
 and the MCP endpoint an agent uses with an agent key ([Agents and
 MCP](../agents-and-mcp/)). The API reaches everything the web app does,
-bar what the web app works out in the browser alone; MCP reaches the
-findings, the task board, the wiki and the timeline.
+bar what the web app works out in the browser alone; MCP reaches most of it
+too, and the table says what each area still keeps from an agent.
 
 ✓ all of it, ~ part of it (what, beside it), – nothing.
 
@@ -33,9 +33,9 @@ findings, the task board, the wiki and the timeline.
 | Terminals, desktops, live media | ✓ | ✓ WebSockets (terminal frames, Guacamole, media frames) | ~ a live terminal followed through its recording, read only |
 | Recordings | ✓ | ✓ a task's and an operation's, files, keys, audio map, cut | ~ list; a terminal as text (screen, typed); a desktop's typed keys; onto a wiki page. Not media |
 | Tunnels, VPN, ports, listeners | ✓ | ✓ | ~ list (ports, reverse forwards, VPNs), their streams; with tunnels allowed, open a proxy or a forward. Not VPN keys, routes, caps |
-| Builds | ✓ | ✓ make, cancel, log, artifacts, `buildChanged` | – |
+| Builds | ✓ | ✓ make, cancel, log, artifacts, `buildChanged` | ~ find, read (stages, log; the request on request), the factory kinds' schemas, build files; with writes allowed, make (the parameters given, or an earlier build's), cancel, describe, delete (one, many, by a filter; the artifact alone). An artifact downloads and a build file uploads over HTTP with the agent key. Not `buildChanged` |
 | Targets (agentless channels) | ✓ | ✓ | – |
-| Channel endpoints | ✓ | ✓ with export | – |
+| Channel endpoints | ✓ | ✓ with export | ~ find, read, the channel kinds' fields; with writes allowed, create, update. Not delete, export |
 | Distributions | ✓ | ✓ upload, download, groups, strategies, records | – |
 | Modules, their management and logs | ✓ (admins, module developers) | ✓ | – |
 | Storage | ✓ (admins) | ✓ | – |
