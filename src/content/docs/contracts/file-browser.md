@@ -168,7 +168,7 @@ for its machine:
 | | |
 |---|---|
 | `fileBrowser(sessionId)` | The session's machine: its key, and the operation's sessions with its `machine_id`, newest first (number, host, user, open or closed, last seen). |
-| `fileBrowserEntries(sessionId, path, after, first, search, sort, desc, showDeleted, foldersOnly)` | A folder's entries (`path` null: the machine's roots), folders first, by `name`, `size` or `modified`, a page at a time (200; 500 at most; `next` is the cursor), with the folder's own entry (its freshness). `foldersOnly` is the tree's. |
+| `fileBrowserEntries(sessionId, path, after, first, search, sortBy, sortDirection, showDeleted, foldersOnly)` | A folder's entries (`path` null: the machine's roots), folders first, by `name`, `size` or `modified`, a page at a time (200; 500 at most; `pageInfo.endCursor` is the cursor), with the folder's own entry (its freshness). `foldersOnly` is the tree's. |
 | `fileBrowserSearch(sessionId, query, after, first, showDeleted)` | Entries anywhere on the machine, by name or glob, by path. |
 | `fileBrowserChanged(sessionId)` | A subscription: each folder of the machine that changed, as tasks end. |
 

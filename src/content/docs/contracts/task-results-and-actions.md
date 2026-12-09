@@ -979,8 +979,8 @@ time, searched and sorted by core:
 - **Refresh**, above the table, runs [`list_processes`](#list_processes): a
   new task, which the view opens.
 
-GraphQL's `minionTaskProcesses(taskId, search, order, desc, first, after,
-fold, flip)` gives a page of a task's processes to a member of its operation
+GraphQL's `minionTaskProcesses(taskId, search, sortBy, sortDirection, first,
+after, fold, flip)` gives a page of a task's processes to a member of its operation
 (50, at most 2000), each with its `depth` in the tree, its `children` in the
 list, `minion` (this session's), `context` (shown for a match below it, not
 matching itself), the lines that draw the tree to it: `last` (the last of
@@ -1166,7 +1166,7 @@ searched and sorted by core, as a process list is:
   task whose result is not a table answers 404, one whose data does not
   fit 422.
 
-GraphQL's `minionTaskTable(taskId, search, sort, desc, first, after)` gives a
+GraphQL's `minionTaskTable(taskId, search, sortBy, sortDirection, first, after)` gives a
 member of the task's operation its `title`, its `columns` (each `label`
 its label, else its key) and a page of its rows (50, at most 2000), each
 row's `index` (its place in the table) and `cells`, one a column, as JSON
@@ -1351,8 +1351,8 @@ GraphQL gives a member of the task's operation:
 `minionTaskEventSequence(taskId)`, its title, its types, how many events
 it keeps and dropped, its problem, and `whole` (false when
 parts of it never came); `minionTaskEvents(taskId, from, to, search,
-oldestFirst, first, after)`, a page of its events (50, at most
-2000), the latest first (the oldest with `oldestFirst`), each its `seq`
+sortDirection, first, after)`, a page of its events (50, at most
+2000), the latest first (the oldest with `ASC`), each its `seq`
 and `index` (its place in the sequence), `time`, `received`, `type`,
 `cells` (the [JSON mapping](#as-json-for-the-web-app)) and `problem` when
 it is marked, with `totalCount`. The view reads them again when the
