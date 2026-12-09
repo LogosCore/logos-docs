@@ -13,7 +13,7 @@ findings, the task board, the wiki and the timeline.
 
 | Area | Web app | API (GraphQL, REST) | MCP |
 |---|---|---|---|
-| Operations, members | ✓ | ✓ | ~ list, counts (`list_operations`, `get_operation_summary`) |
+| Operations, members | ✓ | ✓ | ~ list, counts of findings, tasks, pages and sessions (`list_operations`, `get_operation_summary`) |
 | Hosts | ✓ | ✓ with bulk create and delete, `updatedSince`, `hostChanged` | ~ find, read, create, update |
 | Host import from command output | ✓ (Magic import) | ✓ `parseHostImport` | – |
 | Host topology | ✓ (worked out in the browser) | ~ the hosts it is worked out from | ~ the hosts |
@@ -26,7 +26,7 @@ findings, the task board, the wiki and the timeline.
 | Wiki attachments, images | ✓ | ✓ upload, download, the Markdown to place them | ✓ list, read, attach |
 | Wiki import, export | ✓ | ✓ transfer jobs | – |
 | Wiki PDF, drawing PNG and SVG | ✓ (the browser's) | – | – |
-| Minion sessions | ✓ | ✓ list, folders, layout, archive, feedback, identities, `sessionChanged` | – |
+| Minion sessions | ✓ | ✓ list, folders, layout, archive, feedback, identities, `minionSessionChanged` | ~ list (status, os, folder, seen and opened since), read with the latest feedback and identity changes, the description |
 | Minion commands and their results | ✓ | ✓ queue (one session or many), cancel, output, tables, process lists, event sequences, file listings, important marks | – |
 | Files from minions, streams | ✓ | ✓ list, strings, download, upload, streams | – |
 | File browser | ✓ | ✓ a folder, search | – |
@@ -42,7 +42,7 @@ findings, the task board, the wiki and the timeline.
 | Users, sessions | ✓ | ✓; an API key may not change its owner's password or username, nor end sessions | – |
 | API keys, agent keys | ✓ | ~ read; made and changed from a signed-in session alone | – |
 | Skills | ✓ | ✓ | ~ find, read, publish, download |
-| Where the person is (focus) | ✓ (publishes it) | ✓ | ✓ `get_user_focus` |
+| Where the person is (focus) | ✓ (publishes it: the page, the record, the session open) | ✓ | ✓ `get_user_focus` |
 
 ## Keeping it in step
 

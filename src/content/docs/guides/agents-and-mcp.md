@@ -3,8 +3,8 @@ title: "Agents and MCP"
 ---
 
 An AI agent works in core through its MCP endpoint, with an *agent key* a
-person makes for it: it reads and records findings, keeps the task board
-and the wiki, and writes up what happened, as a delegate of that person
+person makes for it: it reads and records findings and the minion sessions,
+keeps the task board and the wiki, and writes up what happened, as a delegate of that person
 and never more than they may do. This guide says how a key is made and
 narrowed, what the endpoint offers and the rules it keeps.
 [API and MCP Coverage](../api-coverage/) maps what an agent can reach
@@ -52,6 +52,7 @@ By area (each tool's description is in its schema, the guides in the
 |---|---|---|
 | Operations, focus | `list_operations`, `get_operation_summary`, `get_user_focus` | – |
 | Hosts | `find_hosts`, `get_host` | `create_host`, `update_host` |
+| Minion sessions | `find_sessions`, `get_session` | `set_session_description` |
 | Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
 | Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
 | Task board | `find_tasks`, `get_task` | `create_task`, `update_task`, `change_task_stage`, `set_task_assignment`, `link_task` |
@@ -81,7 +82,8 @@ By area (each tool's description is in its schema, the guides in the
 - **Retries.** Every write tool takes an `idempotency_key`: the same key
   within a day gets the first call's answer again, not a second write.
 - **Focus.** Tools that name no operation work in the one the person has
-  open (`get_user_focus`).
+  open (`get_user_focus`), and `get_session` with no session in the
+  session they have open.
 - **Attribution.** Every call is kept as an agent action (its tool, whether
   it wrote, how it ended) and shows on the activity rail and the Agents
   page; what the agent changes is recorded as its owner's, via the key.
