@@ -293,8 +293,8 @@ err = {
 | 2 | `unknown_item` | both | an item type the receiver does not know (`item` says which) | logs it |
 | 3 | `unknown_task` | both | a `cancel`, `reack`, `chunk` or `ack` for a task or transfer the receiver does not have | ends that task or transfer: core ends a task the minion names (`task`) cancelled when it had asked to stop it, failed otherwise |
 | 4 | `too_large` | both | a message, chunk or file over the [limits](#limits) | ends the task or transfer it was about failed |
-| 5 | `session_closed` | core | the session the message was sent under is [closed](../sessions/#session-lifetime) | starts over |
-| 6 | `session_replaced` | core | another process claimed the [persisted session](../sessions/#persisted-sessions) | starts over, without claiming it |
+| 5 | `session_closed` | core | the session the message was sent under is [closed](../sessions/#session-lifetime) (its code alone, no `msg`) | starts over |
+| 6 | `session_replaced` | core | another process claimed the [persisted session](../sessions/#persisted-sessions) (its code alone, no `msg`) | starts over, without claiming it |
 | 7 | `stale` | minion | a core message whose `at` is too far from the minion's clock, or says none: a replay, or clocks that disagree (`msg` says the minion's time) | nothing in it ran; core shows it on the target |
 
 These pages call a code by its name; on the wire it is the number.

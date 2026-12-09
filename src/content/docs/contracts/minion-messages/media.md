@@ -35,6 +35,13 @@ media = {
   ? 6: uint,            ; dropped: frames of the track dropped before it
   ? 7: uint,            ; offset: where a part's bytes go in its frame
   ? 8: uint,            ; size: a frame in parts: its whole size, on each part
+  ? 9: [+ media-frame], ; more: the track's next frames, each whole
+}
+
+media-frame = {
+  ? 1: uint,            ; delta: milliseconds after the frame before it
+  ? 2: bool,            ; key
+  3: bstr,              ; payload: the frame, whole
 }
 ```
 
@@ -52,6 +59,14 @@ media = {
   every byte of it from a part. A part that overlaps one core has (sent
   again, or cut otherwise) adds nothing, and a frame comes in 8192 parts
   at most. A frame over 4 MiB goes in no item: the minion drops it.
+- **Several frames in one item.** An item of a frame whole may carry its
+  track's next frames in `more`, each whole (1 byte to 4 MiB), at its time:
+  the one before's plus its `delta`. Core takes them as items of their own,
+  in order, the item's `dropped` with its first frame. A further frame costs
+  a few bytes besides its payload rather than an item's 30 or more, which
+  counts for an audio track's small frames, 50 a second. An item carries
+  256 frames at most, its own with them; a part or a count alone carries
+  none.
 - **A count alone.** An item with no payload carries `dropped` alone (1 at
   least; no `offset`, `size` or `key`): the frames of the track the minion
   dropped while none went to carry the count.

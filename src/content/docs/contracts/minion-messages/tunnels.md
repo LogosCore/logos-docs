@@ -329,7 +329,9 @@ a minion should, as its messages and core's may cross over a persistent
 connection. The receiver acks what it took with `tunnel_ack`: `next`, and
 the `room` it has past it. Core acks once per stream in its next message,
 however many of the stream's items the minion's message carried (and an
-item it had already, acked again). A
+item it had already, acked again), and says `room` only when it is not what
+its last ack that said one gave, or that ack went a resend wait ago (it may
+have been lost): an ack without `room` leaves the room as it was. A
 sender keeps every byte it sends until an ack covers it, sends again from
 the ack what stays unacked for a while (core: its round trip, below), and
 sends no byte past
