@@ -38,6 +38,7 @@ loses it at once. An app admin's agent is not an app admin.
 |---|---|
 | `POST /api/v1/mcp` | MCP over Streamable HTTP: the tools, resources and prompts (`GET` and `DELETE` answer 405) |
 | `POST /api/v1/mcp/upload` | a file's raw bytes, for `attach_file_to_wiki_document` |
+| `POST /api/v1/mcp/minion-files` | a binary file's raw bytes (multipart: `operationId`, `file`), kept for a command's file param as `create_task_file` keeps text; with commands allowed, 200 MB at most through the front |
 | `POST /api/v1/mcp/stage` | text staged in parts (`stage_text`'s raw form), so a shell can hand over a file without it passing through the model |
 | `POST /api/v1/mcp/skills/upload`, `GET /api/v1/mcp/skills/download` | the community skill registry |
 
@@ -56,6 +57,7 @@ By area (each tool's description is in its schema, the guides in the
 | Hosts | `find_hosts`, `get_host` | `create_host`, `update_host` |
 | Minion sessions | `find_sessions`, `get_session` | `set_session_description` |
 | Minion commands | `find_session_tasks`, `get_minion_task`, `list_session_commands` | `set_task_important`; with commands allowed: `queue_minion_task`, `cancel_minion_task` |
+| Files from minions | `read_minion_file` (text, strings, hex, a picture as an image), `find_minion_files` | `attach_minion_file_to_wiki_document`; with commands allowed: `create_task_file` |
 | Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
 | Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
 | Task board | `find_tasks`, `get_task` | `create_task`, `update_task`, `change_task_stage`, `set_task_assignment`, `link_task` |
