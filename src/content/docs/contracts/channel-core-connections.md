@@ -196,7 +196,10 @@ core speaks first, and that core has to be told where the page is:
    the operator fills in the channel's target fields (the URL; a host header
    or a proxy, as the channel offers). Core keeps a **target**: the build, the
    channel, the fields and a state. It is a record, not a session; it can be
-   added before the page is deployed.
+   added before the page is deployed. An
+   [agent key](../../guides/agents-and-mcp/) does this through MCP with a key
+   that allows commands without asking; with writes alone it reads targets,
+   disconnects them and removes them.
 4. **First call**, at once when the target is added and on **Check now**:
    core seals `rehello` under the build id with the build's keys and asks an
    instance of the channel, over the control link, to call the target.

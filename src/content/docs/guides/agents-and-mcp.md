@@ -26,7 +26,7 @@ afternoon, each turned off or deleted alone. A key has:
 | **Operations** | the operations it may act in; none listed: every one its owner is a member of. A filter, never a grant: listing an operation its owner is not in gives nothing. The Public wiki is never filtered out. |
 | **Max role** | `VIEWER` or `OPERATOR` (never `ADMIN`): in each operation the key has the lower of this and its owner's role |
 | **Allow writes** | off: every tool that changes something is refused |
-| **Commands** | *No commands* (the default): giving a minion a command or stopping one is refused, whatever writes allow; the results are read either way. *Commands, ask first*: each command waits in the session's console until an operator approves it, 30 minutes at most ([Tasks awaiting approval](../../contracts/minion-messages/tasks-and-results/#tasks-awaiting-approval)). *Commands, without asking*: each goes to the minion at its next check-in. With either, an optional list of the only command ids it may give (`shell`, `screenshot`); none listed: any a session's minion takes. An operator's role is still needed. |
+| **Commands** | *No commands* (the default): giving a minion a command or stopping one is refused, whatever writes allow; the results are read either way. *Commands, ask first*: each command waits in the session's console until an operator approves it, 30 minutes at most ([Tasks awaiting approval](../../contracts/minion-messages/tasks-and-results/#tasks-awaiting-approval)). *Commands, without asking*: each goes to the minion at its next check-in. With either, an optional list of the only command ids it may give (`shell`, `screenshot`); none listed: any a session's minion takes. An operator's role is still needed. Adding, editing, checking or connecting a target needs *Commands, without asking* and *Allow writes* together: each makes core call the target, and a call cannot wait for an approval. |
 | **Allow tunnels** | off (the default): a command that opens a tunnel (a proxy, a forward, a VPN, a desktop) or a delegate is refused. On, with *Commands, without asking* alone (a tunnel opens its port as it is queued, so it cannot wait for approval): the agent opens proxies and forwards for its own tools (`open_proxy`). |
 
 The key's authority is worked out at every call, from its owner as they are
@@ -65,6 +65,7 @@ By area (each tool's description is in its schema, the guides in the
 | Tunnels | `find_tunnels` (proxies, forwards, reverse forwards, VPNs), `get_tunnel_streams` (what went through one) | with tunnels allowed: `open_proxy` (a SOCKS or HTTP proxy, a forward) |
 | Channel endpoints | `find_endpoints`, `get_endpoint`, `list_channel_kinds` (the fields an endpoint's values follow) | `create_endpoint`, `update_endpoint` |
 | Builds | `get_build_schema` (the factory kinds: targets, fields, commands, connection parameters), `find_builds`, `get_build` (stages, a page of the log; the request the factory got, when asked), `list_build_files` | `create_build` (the parameters given, or `from_build`: Build again), `cancel_build`, `update_build`, `delete_build`, `delete_build_file`; `POST /api/v1/mcp/build-files`; `GET /api/v1/mcp/builds/{id}/artifact` |
+| Targets | `find_minion_targets`, `get_minion_target` (`get_build` says which of a build's connections take one, `get_session` shows a called session's target, `find_sessions` takes `delegates_for`) | with writes allowed, `disconnect_minion_target`, `remove_minion_target`; with commands allowed without asking too, `add_minion_target`, `update_minion_target`, `check_minion_target`, `connect_minion_target` |
 | Recordings | `find_recordings`, `read_terminal_recording` (a terminal's screen, or what was typed; live ones as far as they came), `read_desktop_keys` (what was typed in a desktop) | `attach_recording_to_wiki_document` (a terminal's text, a desktop's video) |
 | Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
 | Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
@@ -93,23 +94,25 @@ By area (each tool's description is in its schema, the guides in the
   dropped (a task's output is read 16 KB at a time, from its end, a place,
   or the lines holding a text; a build's log a page at a time, from its
   end). Giving or stopping a command counts as a
-  write. A wait for a task to end is a minute at most. An attachment, or text staged for one, is 25 MiB at most; staged
+  write. A wait for a task to end, or for a target's call, is a minute at most. An attachment, or text staged for one, is 25 MiB at most; staged
   text waits an hour.
 - **Retries.** Every write tool takes an `idempotency_key`: the same key
   within a day gets the first call's answer again, not a second write.
 - **Focus.** Tools that name no operation work in the one the person has
   open (`get_user_focus`); `get_session` with no session, and
   `get_minion_task` with no task, read the session and the console's task
-  they have open; `browse_files` with no session, the folder open in their
-  file browser.
+  they have open; `get_minion_target` with no target, and a change naming
+  none, the target of the session they have open; `browse_files` with no
+  session, the folder open in their file browser.
 - **Attribution.** Every call is kept as an agent action (its tool, whether
   it wrote, how it ended) and shows on the activity rail and the Agents
   page; what the agent changes is recorded as its owner's, via the key. A
   task it gives a minion shows as the agent's, via its owner, in every
   console ("Claude (via alice)").
-- **Secrets.** Credentials come with their secret material, and a build's
-  values and the request its factory got as the app's tabs show them: an
-  agent works with what the operation holds.
+- **Secrets.** Credentials come with their secret material, a build's
+  values and the request its factory got as the app's tabs show them, and a
+  target's values as its form shows them, a secret field included: an agent
+  works with what the operation holds.
 - **Refusals** are written for the model: what was wrong and what to do
   instead (a read-only key, a role, a body the wiki could not show), so it
   corrects itself rather than retries.
@@ -136,6 +139,13 @@ By area (each tool's description is in its schema, the guides in the
   operator's, as it is for a person: an artifact's bytes, which hold the
   minion's keys. Every build, and every artifact taken, is on the activity
   rail.
+- **Why a target's call follows commands.** A build is a record until its
+  artifact leaves; a target is where core reaches a machine, and adding,
+  editing, checking or connecting one has core call it at once. Those
+  four changes ask for *Commands, without asking* as well as *Allow
+  writes*: a call acts toward a machine, and it has no console to wait in
+  for an approval. Disconnecting and removing a target only stop its
+  calls, so *Allow writes* alone, as builds.
 - **Why asking first.** A list of commands narrows which commands, not
   which uses of them: `shell whoami` and a destructive shell line are the
   same command. Asking first puts a person between the agent's decision
