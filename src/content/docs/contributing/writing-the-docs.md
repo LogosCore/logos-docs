@@ -142,6 +142,10 @@ deploy. The docs have no tags: `main` is the site.
 
 ## Keep in step
 
+- **[API and MCP Coverage](../../guides/api-coverage/)**: an area's row,
+  when what it offers changes in the web app, the API or MCP; and [Agents
+  and MCP](../../guides/agents-and-mcp/)'s tools table, when a tool comes or
+  goes.
 - **The [contracts overview](../../contracts/overview/#contracts-in-this-section)**:
   each contract's status, when one is agreed or built.
 - **The minion messages' tables**: the

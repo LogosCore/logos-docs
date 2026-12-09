@@ -1,0 +1,52 @@
+---
+title: "API and MCP Coverage"
+---
+
+What each area of Logos offers through each way in: the web app, the API a
+script uses with a personal API key ([Using the API](../using-the-api/)),
+and the MCP endpoint an agent uses with an agent key ([Agents and
+MCP](../agents-and-mcp/)). The API reaches everything the web app does,
+bar what the web app works out in the browser alone; MCP reaches the
+findings, the task board, the wiki and the timeline.
+
+✓ all of it, ~ part of it (what, beside it), – nothing.
+
+| Area | Web app | API (GraphQL, REST) | MCP |
+|---|---|---|---|
+| Operations, members | ✓ | ✓ | ~ list, counts (`list_operations`, `get_operation_summary`) |
+| Hosts | ✓ | ✓ with bulk create and delete, `updatedSince`, `hostChanged` | ~ find, read, create, update |
+| Host import from command output | ✓ (Magic import) | ✓ `parseHostImport` | – |
+| Host topology | ✓ (worked out in the browser) | ~ the hosts it is worked out from | ~ the hosts |
+| Credentials | ✓ | ✓ with bulk create and delete, comments, where each is used, CSV export | ~ find (`updated_since` too), read (secrets included, where it is used and each login's result, the hash it was cracked from, tasks and pages linking it), create (200 at once too), update, comment, tags in use |
+| Hashes | ✓ | ✓ with bulk import, CSV export | ~ find, read, create, import, update, mark cracked |
+| Task board | ✓ | ✓ with bulk create and delete, the trash | ~ find, read, create, update, stage, assign, link |
+| Timeline | ✓ | ✓ buckets, events, custom events | ~ a day's events, custom events |
+| Wiki pages | ✓ | ✓ the tree, search, the body (`setWikiDocumentContent`, `editWikiDocumentContent`), templates, backups, trash, history | ~ read, search, write the body, move, tags, templates, checklists, blocks, trash |
+| Wiki drawings | ✓ | ~ read the scene; edits go through the live room | ✓ read as Mermaid, draw, edit |
+| Wiki attachments, images | ✓ | ✓ upload, download, the Markdown to place them | ✓ list, read, attach |
+| Wiki import, export | ✓ | ✓ transfer jobs | – |
+| Wiki PDF, drawing PNG and SVG | ✓ (the browser's) | – | – |
+| Minion sessions | ✓ | ✓ list, folders, layout, archive, feedback, identities, `sessionChanged` | – |
+| Minion commands and their results | ✓ | ✓ queue (one session or many), cancel, output, tables, process lists, event sequences, file listings, important marks | – |
+| Files from minions, streams | ✓ | ✓ list, strings, download, upload, streams | – |
+| File browser | ✓ | ✓ a folder, search | – |
+| Terminals, desktops, live media | ✓ | ✓ WebSockets (terminal frames, Guacamole, media frames) | – |
+| Recordings | ✓ | ✓ list, files, keys, audio map, cut | – |
+| Tunnels, VPN, ports, listeners | ✓ | ✓ | – |
+| Builds | ✓ | ✓ make, cancel, log, artifacts, `buildChanged` | – |
+| Targets (agentless channels) | ✓ | ✓ | – |
+| Channel endpoints | ✓ | ✓ with export | – |
+| Distributions | ✓ | ✓ upload, download, groups, strategies, records | – |
+| Modules, their management and logs | ✓ (admins, module developers) | ✓ | – |
+| Storage | ✓ (admins) | ✓ | – |
+| Users, sessions | ✓ | ✓; an API key may not change its owner's password or username, nor end sessions | – |
+| API keys, agent keys | ✓ | ~ read; made and changed from a signed-in session alone | – |
+| Skills | ✓ | ✓ | ~ find, read, publish, download |
+| Where the person is (focus) | ✓ (publishes it) | ✓ | ✓ `get_user_focus` |
+
+## Keeping it in step
+
+A change that adds to or takes from what an area offers in one of the
+three changes its row here, in the same change ([Writing the
+Docs](../../contributing/writing-the-docs/#keep-in-step) lists the tables
+kept in step).

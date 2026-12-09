@@ -104,7 +104,9 @@ The site's Contributing → Writing the Docs page is the reference; in short:
   three paths (Connections), the sync call's answers (HTTP Sync), lost
   replies and replays (Wire Format, "Freshness and replay"), the item numbers
   (the wire format's Registry).
-- **Keep in step**: the overview's contracts table, the minion messages'
+- **Keep in step**: the API and MCP Coverage table (an area's row, when
+  the web app, the API or MCP gains or loses something there) and Agents
+  and MCP's tools table, the overview's contracts table, the minion messages'
   "Mechanics by connection kind" table, the wire format's Registry, and the
   protocol's tests that copy the docs' JSON examples verbatim (in
   `logos-golang-protocol`: the build schema, build request and action

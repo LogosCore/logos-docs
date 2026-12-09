@@ -1,0 +1,102 @@
+---
+title: "Agents and MCP"
+---
+
+An AI agent works in core through its MCP endpoint, with an *agent key* a
+person makes for it: it reads and records findings, keeps the task board
+and the wiki, and writes up what happened, as a delegate of that person
+and never more than they may do. This guide says how a key is made and
+narrowed, what the endpoint offers and the rules it keeps.
+[API and MCP Coverage](../api-coverage/) maps what an agent can reach
+against the web app and the API; a script uses the API instead
+([Using the API](../using-the-api/)).
+
+## Agent keys
+
+A person makes a key on the Agents page (or with `createAgentKey`, from a
+session in the web app; a personal API key cannot make one). It is shown
+once (`lga_<key id>_<secret>`); core keeps only a hash of it. A person may
+have several: a narrow one that runs for weeks, a broader one for an
+afternoon, each turned off or deleted alone. A key has:
+
+| Setting | What it does |
+|---|---|
+| **Name** | what the timeline and the activity rail call it: "Claude (via alice)" |
+| **Operations** | the operations it may act in; none listed: every one its owner is a member of. A filter, never a grant: listing an operation its owner is not in gives nothing. The Public wiki is never filtered out. |
+| **Max role** | `VIEWER` or `OPERATOR` (never `ADMIN`): in each operation the key has the lower of this and its owner's role |
+| **Allow writes** | off: every tool that changes something is refused |
+
+The key's authority is worked out at every call, from its owner as they are
+then: remove the person from an operation, or their roles, and the key
+loses it at once. An app admin's agent is not an app admin.
+
+## The endpoint
+
+| Path | What |
+|---|---|
+| `POST /api/v1/mcp` | MCP over Streamable HTTP: the tools, resources and prompts (`GET` and `DELETE` answer 405) |
+| `POST /api/v1/mcp/upload` | a file's raw bytes, for `attach_file_to_wiki_document` |
+| `POST /api/v1/mcp/stage` | text staged in parts (`stage_text`'s raw form), so a shell can hand over a file without it passing through the model |
+| `POST /api/v1/mcp/skills/upload`, `GET /api/v1/mcp/skills/download` | the community skill registry |
+
+An agent key reaches these and nothing else: every other route answers 403
+to it. A person installs the agent skill (`GET /api/v1/mcp/skill`,
+generated from the tools this core has) into their client.
+
+### Tools
+
+By area (each tool's description is in its schema, the guides in the
+`logos://guide` resources):
+
+| Area | Read | Write |
+|---|---|---|
+| Operations, focus | `list_operations`, `get_operation_summary`, `get_user_focus` | – |
+| Hosts | `find_hosts`, `get_host` | `create_host`, `update_host` |
+| Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
+| Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
+| Task board | `find_tasks`, `get_task` | `create_task`, `update_task`, `change_task_stage`, `set_task_assignment`, `link_task` |
+| Timeline | `get_timeline` | `create_timeline_event` |
+| Wiki pages | `search_wiki`, `list_wiki_tree`, `get_wiki_document`, `list_wiki_templates`, `list_wiki_tags`, `list_wiki_page_types`, `get_checklist_status`, `get_block_status` | `create_wiki_document`, `edit_wiki_document`, `update_wiki_document`, `add_wiki_section`, `move_wiki_document`, `delete_wiki_document`, `set_wiki_tags`, `set_wiki_template`, `set_checklist_answer`, `set_block_content` |
+| Wiki drawings | `get_wiki_drawing` | `draw_wiki_diagram`, `edit_wiki_drawing` |
+| Wiki attachments | `list_wiki_attachments`, `read_wiki_attachment`, `stage_text` (text handed over in parts, for a write) | `attach_text_to_wiki_document`, `attach_file_to_wiki_document` |
+| Skills | `find_skills`, `get_skill` | – |
+
+### Resources and prompts
+
+- **Resources:** `logos://guide` (the data model, the rules, a tool index)
+  and its parts `logos://guide/<name>`; `logos://session/focus` (where the
+  person is in the web app); `logos://op/{operation}/wiki/{page}` (a page as
+  Markdown) and `logos://op/{operation}/host/{host}`.
+- **Prompts:** `triage_findings`, `engagement_notes` (a host written up),
+  `whats_changed`.
+
+## Rules
+
+- **Limits.** Per key, 120 calls and 30 writes a minute (the deployment's
+  `MCP_CALLS_PER_MINUTE`, `MCP_WRITES_PER_MINUTE`); past them a refusal
+  says how long to wait. A tool's answer is 60 KB at most, a list's page 25
+  rows by default and 50 at most; what is cut is said, never silently
+  dropped. An attachment, or text staged for one, is 25 MiB at most; staged
+  text waits an hour.
+- **Retries.** Every write tool takes an `idempotency_key`: the same key
+  within a day gets the first call's answer again, not a second write.
+- **Focus.** Tools that name no operation work in the one the person has
+  open (`get_user_focus`).
+- **Attribution.** Every call is kept as an agent action (its tool, whether
+  it wrote, how it ended) and shows on the activity rail and the Agents
+  page; what the agent changes is recorded as its owner's, via the key.
+- **Secrets.** Credentials come with their secret material: an agent works
+  with what the operation holds.
+- **Refusals** are written for the model: what was wrong and what to do
+  instead (a read-only key, a role, a body the wiki could not show), so it
+  corrects itself rather than retries.
+
+## Design notes
+
+- **Why a separate key, not the API key.** Attribution ("Claude (via
+  alice)"), revocation (turning the agent off leaves the person's scripts),
+  and narrowing (a key can only ever be less than its owner): none of it
+  works when the agent signs in as the person.
+- **Why MCP alone.** Confining agent keys to one route makes what an agent
+  can do a matter of routing, checked in one place, rather than a check in
+  every resolver.

@@ -90,6 +90,8 @@ export default defineConfig({
             { slug: "guides/writing-a-factory" },
             { slug: "guides/writing-a-minion" },
             { slug: "guides/using-the-api" },
+            { slug: "guides/agents-and-mcp" },
+            { slug: "guides/api-coverage" },
           ],
         },
         {

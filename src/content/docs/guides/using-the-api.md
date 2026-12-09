@@ -3,7 +3,8 @@ title: "Using the API"
 ---
 
 Everything the web app does goes through core's API, and a script can do
-the same with a personal API key: GraphQL for records, plain HTTP for
+the same with a personal API key (bar what the web app works out in the
+browser alone: [API and MCP Coverage](../api-coverage/)): GraphQL for records, plain HTTP for
 bytes (uploads, downloads, files), WebSockets for what streams (terminals,
 desktops, live media, subscriptions). This guide says how a script
 authenticates, what it may do, and the rules every list, error and write
@@ -41,7 +42,9 @@ delete it. A person changing their own password gives the one they have
 now; a new password is 12 characters at least, 72 bytes at most.
 
 An *agent key* (`lga_`) is another thing: it reaches the MCP endpoint
-alone, narrowed to the operations and role it was given.
+alone, narrowed to the operations and role it was given ([Agents and
+MCP](../agents-and-mcp/)). [API and MCP Coverage](../api-coverage/) says
+what each area offers through each.
 
 ## Endpoints
 

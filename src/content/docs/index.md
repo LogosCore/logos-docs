@@ -17,7 +17,7 @@ and contributing to Logos.
 | **Understand how Logos works** | [Architecture](architecture/), [Module Types](module-types/), [A minion's life at a glance](contracts/minion-messages/#a-minions-life-at-a-glance), and the [Glossary](glossary/) when a term is new |
 | **Write a channel** | [Implementing a Module](implementing-a-module/), [Writing a Channel](guides/writing-a-channel/), then the channel contracts: [Minion Connection Schema](contracts/minion-connection/), [HTTP Sync](contracts/channel-core-sync/), [Connections](contracts/channel-core-connections/) |
 | **Write a factory** | [Implementing a Module](implementing-a-module/), [Writing a Factory](guides/writing-a-factory/), [Writing a Minion](guides/writing-a-minion/), then [Minion Build](contracts/minion-build/) and [Minion Messages](contracts/minion-messages/) |
-| **Automate work with core** | [Using the API](guides/using-the-api/): a personal API key, the endpoints, errors, limits, lists, retries |
+| **Automate work with core** | [API and MCP Coverage](guides/api-coverage/), then [Using the API](guides/using-the-api/) for a script or [Agents and MCP](guides/agents-and-mcp/) for an AI agent |
 | **Contribute to Logos** | [Repositories](contributing/repositories/), [Development Stack](contributing/development-stack/), [Testing and CI](contributing/testing-and-ci/), [Changing the Protocol](contributing/changing-the-protocol/), [Writing the Docs](contributing/writing-the-docs/) |
 
 ## How these docs are organized
