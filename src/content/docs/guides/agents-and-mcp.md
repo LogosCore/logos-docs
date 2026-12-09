@@ -59,6 +59,7 @@ By area (each tool's description is in its schema, the guides in the
 | Minion commands | `find_session_tasks`, `get_minion_task`, `list_session_commands` | `set_task_important`; with commands allowed: `queue_minion_task`, `cancel_minion_task` |
 | Files from minions | `read_minion_file` (text, strings, hex, a picture as an image), `find_minion_files` | `attach_minion_file_to_wiki_document`; with commands allowed: `create_task_file` |
 | File browser | `browse_files`, `search_files` (what the team's minions have seen; nothing runs) | with commands allowed: `run_file_action` (list, walk, volumes, download, upload; not delete) |
+| Recordings | `find_recordings`, `read_terminal_recording` (a terminal's screen, or what was typed; live ones as far as they came), `read_desktop_keys` (what was typed in a desktop) | `attach_recording_to_wiki_document` (a terminal's text, a desktop's video) |
 | Credentials | `find_credentials`, `get_credential`, `list_credential_tags` | `create_credential`, `create_credentials`, `update_credential`, `add_credential_comment` |
 | Hashes | `find_hashes`, `get_hash` | `create_hash`, `import_hashes`, `update_hash`, `mark_hash_cracked` |
 | Task board | `find_tasks`, `get_task` | `create_task`, `update_task`, `change_task_stage`, `set_task_assignment`, `link_task` |

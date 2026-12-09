@@ -319,6 +319,8 @@ as it relays them (`pkg/recordings`), one recording each:
   updates say it as one starts, ends or is deleted.
 - **Read** by anyone of the operation, viewers too: GraphQL
   `recordings(taskId, last, before)`, a task's, the latest first;
+  `operationRecordings(operationId, sessionId, front, since, last,
+  before)`, an operation's, every task's, the latest first;
   `GET /api/v1/recordings/{id}`, one's file, an attachment
   (`desktop-<front>-<task>-<number>.guac`, or
   `terminal-<task>-<number>.cast`, `application/x-asciicast`), its parts

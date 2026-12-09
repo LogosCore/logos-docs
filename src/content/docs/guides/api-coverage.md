@@ -30,8 +30,8 @@ findings, the task board, the wiki and the timeline.
 | Minion commands and their results | ✓ | ✓ queue (one session or many), cancel, output, tables, process lists, event sequences, file listings, important marks | ~ list, read (output windows, process lists, tables, event sequences, data; a wait), the commands a minion takes, the star; with commands allowed, queue and cancel |
 | Files from minions, streams | ✓ | ✓ list, strings, download, upload, streams | ~ read (text, strings, hex, a picture as an image), list screenshots and task files, onto a wiki page; with commands allowed, task files. Not streams |
 | File browser | ✓ | ✓ a folder, search | ~ a folder, search; with commands allowed, list, walk, volumes, download, upload (not delete) |
-| Terminals, desktops, live media | ✓ | ✓ WebSockets (terminal frames, Guacamole, media frames) | – |
-| Recordings | ✓ | ✓ list, files, keys, audio map, cut | – |
+| Terminals, desktops, live media | ✓ | ✓ WebSockets (terminal frames, Guacamole, media frames) | ~ a live terminal followed through its recording, read only |
+| Recordings | ✓ | ✓ a task's and an operation's, files, keys, audio map, cut | ~ list; a terminal as text (screen, typed); a desktop's typed keys; onto a wiki page. Not media |
 | Tunnels, VPN, ports, listeners | ✓ | ✓ | – |
 | Builds | ✓ | ✓ make, cancel, log, artifacts, `buildChanged` | – |
 | Targets (agentless channels) | ✓ | ✓ | – |
