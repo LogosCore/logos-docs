@@ -177,8 +177,16 @@ modules publish no events of their own.
   node name) has none of the queues either: core's is back when core declares
   it, and modules' requests come back unrouted until then.
 - **Dead-letter**: `logos.core.rpc` names the dead-letter exchange `logos.dlx`
-  for messages core rejects: requests it cannot parse, or without `reply_to`.
-  No component declares `logos.dlx` yet, so for now such messages are dropped.
+  for what it does not take: requests core rejects (it cannot parse them, or
+  they have no `reply_to`) and requests that expire in the queue unread (a
+  module's request carries its call's deadline as its expiration, so they
+  expire while core is away). Core declares `logos.dlx` (fanout, durable) and
+  a durable queue of the same name behind it, which keeps the newest 10000,
+  and declares both again whenever it reconnects to the broker. Core reads
+  that queue and logs each dead letter with its reason and the queue it died
+  in: a rejected request as a warning, with its envelope's type, correlation
+  id and instance, or the start of a body that is no envelope (never an
+  envelope's payload); an expired one at debug level.
   Module request queues have none: a request that cannot be delivered is
   returned to core (mandatory) or expires.
 - **Per-queue ACLs** (planned, not yet enforced): today core and every module
@@ -198,4 +206,5 @@ modules publish no events of their own.
 | Core log stream queue | `logos.core.logs.<stream id>` | `logos.core.logs.5f0e9c2a-…` |
 | Event exchange | `logos.events` | `logos.events` |
 | Event routing key | `<module-type>.<instance>.<event>` | `channel.http-1.registered` |
-| Dead-letter exchange | `logos.dlx` (named, not declared yet) | `logos.dlx` |
+| Dead-letter exchange | `logos.dlx` (fanout) | `logos.dlx` |
+| Dead-letter queue | `logos.dlx`, read by core | `logos.dlx` |
