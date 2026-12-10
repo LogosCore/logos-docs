@@ -24,11 +24,11 @@ afternoon, each turned off or deleted alone. A key has:
 | Setting | What it does |
 |---|---|
 | **Name** | what the timeline and the activity rail call it: "Claude (via alice)" |
-| **Operations** | the operations it may act in; none listed: every one its owner is a member of. A filter, never a grant: listing an operation its owner is not in gives nothing. The Public wiki is never filtered out. |
+| **Operations** | *Every operation I'm in* (the default: those its owner is a member of, now and later), or *Only these*, picked from its owner's operations. A filter, never a grant: an app admin's key reaches only the operations its owner is a member of. The Public wiki is never filtered out. |
 | **Max role** | `VIEWER` or `OPERATOR` (never `ADMIN`): in each operation the key has the lower of this and its owner's role |
 | **Allow writes** | off: every tool that changes something is refused |
-| **Commands** | *No commands* (the default): giving a minion a command or stopping one is refused, whatever writes allow; the results are read either way. *Commands, ask first*: each command waits in the session's console until an operator approves it, 30 minutes at most ([Tasks awaiting approval](../../contracts/minion-messages/tasks-and-results/#tasks-awaiting-approval)). *Commands, without asking*: each goes to the minion at its next check-in. With either, an optional list of the only command ids it may give (`shell`, `screenshot`); none listed: any a session's minion takes. A key stops only what it could give (a tunnel or a delegate only with *Allow tunnels*), and a stop never waits for approval. An operator's role is still needed. Adding, editing, checking or connecting a target needs *Commands, without asking* and *Allow writes* together: each makes core call the target, and a call cannot wait for an approval. |
-| **Allow tunnels** | off (the default): a command that opens a tunnel (a proxy, a forward, a VPN, a desktop) or a delegate is refused. On: a delegate is given as any command is, waiting for approval when the key asks first; a tunnel only with *Commands, without asking* (it opens its port as it is queued, so it cannot wait for approval): the agent opens proxies and forwards for its own tools (`open_proxy`). |
+| **Commands** | *No commands* (the default): giving a minion a command or stopping one is refused, whatever writes allow; the results are read either way. *Commands, ask first*: each command waits in the session's console until an operator approves it, 30 minutes at most ([Tasks awaiting approval](../../contracts/minion-messages/tasks-and-results/#tasks-awaiting-approval)). *Commands, without asking*: each goes to the minion at its next check-in. With either, *Any command* or *Only these*, picked from the factories' commands (and core's own); a key keeps their ids (`shell`, `screenshot`). A key stops only what it could give (a tunnel or a delegate only with *Allow tunnels*), and a stop never waits for approval. An operator's role is still needed. Adding, editing, checking or connecting a target needs *Commands, without asking* and *Allow writes* together: each makes core call the target, and a call cannot wait for an approval. |
+| **Allow tunnels** | off (the default): a command that opens a tunnel (a proxy, a forward, a VPN, a desktop) or a delegate is refused. On with *Commands, without asking*: both, and the agent opens proxies and forwards for its own tools (`open_proxy`). On with *Commands, ask first* (the form calls it *Allow delegates*): a delegate waits for approval as any command does; a tunnel is refused, as it opens its port as it is queued and cannot wait. |
 
 The key's authority is worked out at every call, from its owner as they are
 then: remove the person from an operation, or their roles, and the key
@@ -144,8 +144,7 @@ By area (each tool's description is in its schema, the guides in the
   does not let it pivot.
 - **Why builds follow writes.** A build is a record until its artifact
   leaves: it asks a factory for a minion, and nothing runs anywhere. So
-  builds, and the endpoints a minion is built with, sit behind *Allow
-  writes* and an operator's role, as hosts and credentials do, and not
+  builds, and the endpoints a minion is built with, sit behind *Allow writes* and an operator's role, as hosts and credentials do, and not
   behind *Commands*, which is what acts on a target. What leaves is an
   operator's, as it is for a person: an artifact's bytes, which hold the
   minion's keys. Every build, and every artifact taken, is on the activity
@@ -153,8 +152,8 @@ By area (each tool's description is in its schema, the guides in the
 - **Why a target's call follows commands.** A build is a record until its
   artifact leaves; a target is where core reaches a machine, and adding,
   editing, checking or connecting one has core call it at once. Those
-  four changes ask for *Commands, without asking* as well as *Allow
-  writes*: a call acts toward a machine, and it has no console to wait in
+  four changes ask for *Commands, without asking* as well as
+  *Allow writes*: a call acts toward a machine, and it has no console to wait in
   for an approval. Disconnecting and removing a target only stop its
   calls, so *Allow writes* alone, as builds.
 - **Why distributions follow writes.** A strategy is a record: which files
