@@ -52,8 +52,13 @@ An upload's body over its route's cap, or from a key not allowed the call,
 is refused (413, 422) before core reads it.
 
 An agent key reaches these and nothing else: every other route answers 403
-to it. A person installs the agent skill (`GET /api/v1/mcp/skill`,
-generated from the tools this core has) into their client.
+to it. A person installs the agent skills (`GET /api/v1/mcp/skill`, one
+download generated from the tools this core has) into their client: `logos`
+(the records, the wiki and the house rules), `logos-minions` (sessions,
+commands, files, recordings, tunnels) and `logos-builds` (endpoints, builds,
+targets, distributions), each loaded when its kind of work comes up. An agent
+fetches one alone with `GET /api/v1/mcp/skills/download?name=<skill>`;
+`name=logos` is all three.
 
 ### Tools
 
@@ -85,8 +90,9 @@ By area (each tool's description is in its schema, the guides in the
 
 ### Resources and prompts
 
-- **Resources:** `logos://guide` (the data model, the rules, a tool index)
-  and its parts `logos://guide/<name>`; `logos://session/focus` (where the
+- **Resources:** `logos://guide` (the data model, the rules, a tool index),
+  `logos://guide/logos-minions` and `logos://guide/logos-builds` (the other
+  skills' rules and tools), and the parts `logos://guide/<name>`; `logos://session/focus` (where the
   person is in the web app); `logos://op/{operation}/wiki/{page}` (a page as
   Markdown) and `logos://op/{operation}/host/{host}`.
 - **Prompts:** `triage_findings`, `engagement_notes` (a host written up),
