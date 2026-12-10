@@ -27,8 +27,8 @@ afternoon, each turned off or deleted alone. A key has:
 | **Operations** | the operations it may act in; none listed: every one its owner is a member of. A filter, never a grant: listing an operation its owner is not in gives nothing. The Public wiki is never filtered out. |
 | **Max role** | `VIEWER` or `OPERATOR` (never `ADMIN`): in each operation the key has the lower of this and its owner's role |
 | **Allow writes** | off: every tool that changes something is refused |
-| **Commands** | *No commands* (the default): giving a minion a command or stopping one is refused, whatever writes allow; the results are read either way. *Commands, ask first*: each command waits in the session's console until an operator approves it, 30 minutes at most ([Tasks awaiting approval](../../contracts/minion-messages/tasks-and-results/#tasks-awaiting-approval)). *Commands, without asking*: each goes to the minion at its next check-in. With either, an optional list of the only command ids it may give (`shell`, `screenshot`); none listed: any a session's minion takes. An operator's role is still needed. Adding, editing, checking or connecting a target needs *Commands, without asking* and *Allow writes* together: each makes core call the target, and a call cannot wait for an approval. |
-| **Allow tunnels** | off (the default): a command that opens a tunnel (a proxy, a forward, a VPN, a desktop) or a delegate is refused. On, with *Commands, without asking* alone (a tunnel opens its port as it is queued, so it cannot wait for approval): the agent opens proxies and forwards for its own tools (`open_proxy`). |
+| **Commands** | *No commands* (the default): giving a minion a command or stopping one is refused, whatever writes allow; the results are read either way. *Commands, ask first*: each command waits in the session's console until an operator approves it, 30 minutes at most ([Tasks awaiting approval](../../contracts/minion-messages/tasks-and-results/#tasks-awaiting-approval)). *Commands, without asking*: each goes to the minion at its next check-in. With either, an optional list of the only command ids it may give (`shell`, `screenshot`); none listed: any a session's minion takes. A key stops only what it could give (a tunnel or a delegate only with *Allow tunnels*), and a stop never waits for approval. An operator's role is still needed. Adding, editing, checking or connecting a target needs *Commands, without asking* and *Allow writes* together: each makes core call the target, and a call cannot wait for an approval. |
+| **Allow tunnels** | off (the default): a command that opens a tunnel (a proxy, a forward, a VPN, a desktop) or a delegate is refused. On: a delegate is given as any command is, waiting for approval when the key asks first; a tunnel only with *Commands, without asking* (it opens its port as it is queued, so it cannot wait for approval): the agent opens proxies and forwards for its own tools (`open_proxy`). |
 
 The key's authority is worked out at every call, from its owner as they are
 then: remove the person from an operation, or their roles, and the key
@@ -40,13 +40,16 @@ loses it at once. An app admin's agent is not an app admin.
 |---|---|
 | `POST /api/v1/mcp` | MCP over Streamable HTTP: the tools, resources and prompts (`GET` and `DELETE` answer 405) |
 | `POST /api/v1/mcp/upload` | a file's raw bytes, for `attach_file_to_wiki_document` |
-| `POST /api/v1/mcp/minion-files` | a binary file's raw bytes (multipart: `operationId`, `file`), kept for a command's file param as `create_task_file` keeps text; with commands allowed, 200 MB at most through the front |
+| `POST /api/v1/mcp/minion-files` | a binary file's raw bytes (multipart: `operationId`, `file`), kept for a command's file param as `create_task_file` keeps text; with commands allowed; `MINION_FILE_MAX_SIZE` at most (2 GiB by default) |
 | `POST /api/v1/mcp/stage` | text staged in parts (`stage_text`'s raw form), so a shell can hand over a file without it passing through the model |
 | `POST /api/v1/mcp/skills/upload`, `GET /api/v1/mcp/skills/download` | the community skill registry |
 | `POST /api/v1/mcp/build-files` | a build file's raw bytes (multipart: `operationId`, `file`), for a build's file fields; with writes allowed, an operator's role |
 | `GET /api/v1/mcp/builds/{id}/artifact` | a succeeded build's artifact, as a file; an operator's role |
 | `POST /api/v1/mcp/operation-files` | a file kept in the operation, raw bytes (multipart: `operationId`, `groupId` or `groupName`, `file`), as `upload_operation_file` keeps text; with writes allowed, an operator's role; `OPERATION_FILE_MAX_SIZE` at most (2 GiB by default) |
 | `GET /api/v1/mcp/operation-files/{id}` | a file kept in the operation, as it was uploaded, any size; anyone who may see the operation |
+
+An upload's body over its route's cap, or from a key not allowed the call,
+is refused (413, 422) before core reads it.
 
 An agent key reaches these and nothing else: every other route answers 403
 to it. A person installs the agent skill (`GET /api/v1/mcp/skill`,
@@ -102,7 +105,9 @@ By area (each tool's description is in its schema, the guides in the
   write. A wait for a task to end, or for a target's call, is a minute at most. An attachment, or text staged for one, is 25 MiB at most; staged
   text waits an hour.
 - **Retries.** Every write tool takes an `idempotency_key`: the same key
-  within a day gets the first call's answer again, not a second write.
+  within a day gets the first call's answer again, not a second write. A
+  retry sent while the first call still runs is told so and runs nothing;
+  a call that failed holds its key for nothing, so its retry runs.
 - **Focus.** Tools that name no operation work in the one the person has
   open (`get_user_focus`); `get_session` with no session, and
   `get_minion_task` with no task, read the session and the console's task
