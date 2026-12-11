@@ -29,7 +29,7 @@ too, and the table says what each area still keeps from an agent.
 | Minion sessions | ✓ | ✓ list, folders, layout, archive, feedback, identities, `minionSessionChanged` | ~ list (status, os, folder, seen and opened since), read with the latest feedback and identity changes, the description |
 | Minion commands and their results | ✓ | ✓ queue (one session or many), cancel, output, tables, process lists, event sequences, file listings, important marks | ~ list, read (output windows, process lists, tables, event sequences, data; a wait), the commands a minion takes, the star; with commands allowed, queue and cancel |
 | Files from minions, streams | ✓ | ✓ list, strings, download, upload, streams | ~ read (text, strings, hex, a picture as an image), list screenshots and task files, onto a wiki page; with commands allowed, task files. Not streams |
-| File browser | ✓ | ✓ a folder, search | ~ a folder, search; with commands allowed, list, walk, volumes, download, upload (not delete) |
+| File browser | ✓ | ✓ a folder, search | ~ a folder, search; with commands allowed, list, walk, volumes, download, upload with its `max_rate` (not delete) |
 | Terminals, desktops, live media | ✓ | ✓ WebSockets (terminal frames, Guacamole, media frames) | ~ a live terminal followed through its recording, read only |
 | Recordings | ✓ | ✓ a task's and an operation's, files, keys, audio map, cut | ~ list; a terminal as text (screen, typed); a desktop's typed keys; onto a wiki page. Not media |
 | Tunnels, VPN, ports, listeners | ✓ | ✓ | ~ list (ports, reverse forwards, VPNs), their streams; with tunnels allowed, open a proxy or a forward. Not VPN keys, routes, caps |

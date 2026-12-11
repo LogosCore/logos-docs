@@ -9,8 +9,8 @@ flows, all made of the same `chunk` and `ack` items:
 
 | Flow | Direction | The task's action | Core keeps it | Who sets the pace |
 |---|---|---|---|---|
-| [A minion sending a file](#a-minion-sending-a-file) | minion → core | [`download_file`](../../task-results-and-actions/#download_file); a [`screenshot`](../../task-results-and-actions/#screenshot)'s picture | yes, in its minion files bucket | the minion, acked by core |
-| [Core sending a file](#core-sending-a-file) | core → minion | [`upload_file`](../../task-results-and-actions/#upload_file) | it was kept already (a task file) | the minion, pulling |
+| [A minion sending a file](#a-minion-sending-a-file) | minion → core | [`download_file`](../../task-results-and-actions/#download_file); a [`screenshot`](../../task-results-and-actions/#screenshot)'s picture | yes, in its minion files bucket | the minion, acked by core; a cap may slow it ([a capped transfer](#a-capped-transfer)) |
+| [Core sending a file](#core-sending-a-file) | core → minion | [`upload_file`](../../task-results-and-actions/#upload_file) | it was kept already (a task file) | the minion, pulling; a cap may slow it ([a capped transfer](#a-capped-transfer)) |
 | [Streaming a file](#streaming-a-file) | minion → core → a downloader | [`stream_file`](../../task-results-and-actions/#stream_file) | a copy, within its size limit | the downloader |
 | [Streaming a file to a minion](#streaming-a-file-to-a-minion) | an uploader → core → minion | [`upload_stream`](../../task-results-and-actions/#upload_stream) | no | the uploader and the minion |
 
@@ -250,6 +250,51 @@ A stream ends when its task does: stopped by an operator, or after **an hour
 with no uploader**, when core cancels the task. Its uploader then gets an
 error, and the minion removes its temporary file.
 
+## A capped transfer
+
+:::note[Status]
+Built in the protocol and in core. No minion keeps it yet: BOB, SSH and
+Dumbo declare no `max_rate`, so no task carries one until their factories
+do. Until then what core does is built and tested, and not run.
+:::
+
+A `download_file` or `upload_file` task may carry `max_rate`
+([Max speed](../../task-results-and-actions/#max-speed)): the most the file
+moves, bytes a second; `0`, or none, for no cap. Where the flows above say a
+file goes **at once**, a capped one goes as the cap allows:
+
+- **A bucket.** The transfer's bytes come from a bucket that fills at the
+  cap and holds one chunk, a second's worth of it (4 KiB at least), as a
+  tunnel's ([Bandwidth cap](../tunnels/#bandwidth-cap)). A chunk goes when
+  the bucket holds one, and takes its bytes from it. One bigger than the
+  bucket (a page sizes its own) goes once the bucket is full.
+- **Small pieces.** A chunk of a capped transfer is a second's worth of the
+  cap, 4 KiB at least and 512 KiB at most. The minion sizes those it sends;
+  core sizes those it sends a capped upload. A cap of 64 KiB a second goes
+  in 64 KiB pieces a second apart, not in a 512 KiB chunk every 8 seconds.
+- **A minion sending a file** sends its next chunk when the bucket holds
+  one: as soon as then over a connection it holds, and by checking in then
+  over a call, on its own clock.
+- **Core sending a file** goes as the minion asks: the minion asks for its
+  next chunk when the bucket holds one. Core's chunk of a capped upload is
+  a second's worth of the cap.
+- **No catching up.** The bucket holds a second, so after a pause (no
+  connection, a restart of either side) at most a second of the cap goes at
+  once, then the cap again. A transfer resumed keeps its task's cap.
+- **A `bind-call` page** can wait in no call, so there core keeps the cap,
+  in the calls it makes, and not at once:
+  - A download: the page's chunk is kept, and its ack waits until the
+    bucket holds one again. Core calls the page with the ack then; it
+    carries the chunk's `ctx` back, and the page answers with its next
+    chunk.
+  - An upload: a pull that comes before the bucket holds a chunk is
+    answered with `ack {xfer, next, hold}`, as a stream's is. Once it holds
+    one, core calls the page with an ack without `hold`; the page asks
+    again, and the chunk follows.
+- **Nothing else changes.** A capped transfer resumes, ends with its task
+  and is refused as any other. A slow one is no stalled one: the day
+  without a chunk stands.
+
 ## What core keeps
 
 - **Kept files** (a minion's downloads and screenshots, and task files for
@@ -288,6 +333,7 @@ error, and the minion removes its temporary file.
 | | |
 |---|---|
 | A chunk's data | 512 KiB |
+| A download's or an upload's speed | `max_rate` of its task, bytes a second; none by default ([a capped transfer](#a-capped-transfer)) |
 | A kept file | 2 GiB by default (`MINION_FILE_MAX_SIZE`, at most 64 GiB) |
 | A screenshot's thumbnail | 400 pixels a side; none for a picture of over 40 million pixels or 64 MiB |
 | A streamed file | no limit |

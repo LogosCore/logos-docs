@@ -72,7 +72,7 @@ By area (each tool's description is in its schema, the guides in the
 | Minion sessions | `find_sessions`, `get_session` | `set_session_description` |
 | Minion commands | `find_session_tasks`, `get_minion_task`, `list_session_commands` | `set_task_important`; with commands allowed: `queue_minion_task`, `cancel_minion_task` |
 | Files from minions | `read_minion_file` (text, strings, hex, a picture as an image), `find_minion_files` | `attach_minion_file_to_wiki_document`; with commands allowed: `create_task_file` |
-| File browser | `browse_files`, `search_files` (what the team's minions have seen; nothing runs) | with commands allowed: `run_file_action` (list, walk, volumes, download, upload; not delete) |
+| File browser | `browse_files`, `search_files` (what the team's minions have seen; nothing runs) | with commands allowed: `run_file_action` (list, walk, volumes, download, upload with its `max_rate`; not delete) |
 | Tunnels | `find_tunnels` (proxies, forwards, reverse forwards, VPNs), `get_tunnel_streams` (what went through one) | with tunnels allowed: `open_proxy` (a SOCKS or HTTP proxy, a forward) |
 | Channel endpoints | `find_endpoints`, `get_endpoint`, `list_channel_kinds` (the fields an endpoint's values follow) | `create_endpoint`, `update_endpoint` |
 | Builds | `get_build_schema` (the factory kinds: targets, fields, commands, connection parameters), `find_builds`, `get_build` (stages, a page of the log; the request the factory got, when asked), `list_build_files` | `create_build` (the parameters given, or `from_build`: Build again), `cancel_build`, `update_build`, `delete_build`, `delete_build_file`; `POST /api/v1/mcp/build-files`; `GET /api/v1/mcp/builds/{id}/artifact` |
