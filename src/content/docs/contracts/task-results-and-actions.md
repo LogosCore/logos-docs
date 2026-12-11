@@ -400,8 +400,10 @@ file-download = {
 
 On the wire: `xfer` 1, `path` 2, `size` 3, `sha256` 4, `x` 5. The protocol
 package has it as `protocol.FileDownload`, read and checked by
-`protocol.ReadFileDownload`. A task's file shows from its first chunk, before
-the data: GraphQL gives it as the task's `file`.
+`protocol.ReadFileDownload`. Core checks `xfer`, `size` and `sha256` against
+the file it received: data that does not match shows as a problem, as data
+that does not fit its result does. A task's file shows from its first chunk,
+before the data: GraphQL gives it as the task's `file`.
 
 ### View
 
@@ -458,12 +460,6 @@ Sends a file to core: what a listing's file's **Download** runs.
 
 ### Max speed
 
-:::note[Status]
-Built in the protocol, core, and BOB, SSH, and Dumbo for `download_file` and
-`upload_file`. `max_rate` on `stream_file` and `upload_stream` is a **draft**
-(not yet built in the protocol, core, or factories).
-:::
-
 `max_rate` caps how fast a file moves, so one transfer does not fill a slow
 connection's messages or a scarce network. It is a param of all four file
 actions: `download_file`, `upload_file`, `stream_file`, and `upload_stream`.
@@ -514,7 +510,7 @@ file-upload = {
 On the wire: `xfer` 1, `path` 2, `size` 3, `sha256` 4, `x` 5. The protocol
 package has it as `protocol.FileUpload`, read and checked by
 `protocol.ReadFileUpload`. It is the data of a [stream](#upload_stream)
-too. Core checks `size` and `sha256` against the file it sent (a
+too. Core checks `xfer`, `size` and `sha256` against the file it sent (a
 stream's: the bytes it passed on, hashed as they went): data that does not match shows as a problem, as data that does not
 fit its result does. The upload's progress shows from the task's start,
 before the data: GraphQL gives it as the task's `upload`. That holds the
@@ -770,7 +766,11 @@ file-stream = {
 }
 ```
 
-On the wire: `xfer` 1, `path` 2, `size` 3, `sha256` 4, `x` 5.
+On the wire: `xfer` 1, `path` 2, `size` 3, `sha256` 4, `x` 5. The protocol
+package has it as `protocol.FileStream`, read and checked by
+`protocol.ReadFileStream`. Core checks `xfer`, `size` and (when given)
+`sha256` against the stream it relayed: data that does not match shows as a
+problem, as data that does not fit its result does.
 
 The stream shows from the minion's announcement, before the data: GraphQL
 gives it as the task's `stream`: the file's name and size, how far the

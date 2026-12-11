@@ -56,8 +56,8 @@ it, the SHA-256 it expects. Being inside the sealed message, it is as
 private as the rest. Core echoes the ctx of the item it answers. A
 stream's acks may come unasked (a downloader came or made room, an
 uploader's bytes came), so core keeps a stream's ctx: a stream to core
-keeps its announcement's, a stream to the minion its latest ask's, and
-every ack of the stream carries it.
+keeps its latest chunk's (its announcement's at first), a stream to the
+minion its latest ask's, and every ack of the stream carries it.
 
 These rules hold for every flow, on every [connection
 kind](../#mechanics-by-connection-kind):
@@ -91,9 +91,10 @@ A file core asked for, kept in core (a `download_file` task, or a
    the next chunk in each message, from where core's last ack said, and
    checks in again **at once** while it has a chunk to send.
 2. Core keeps each chunk in order and acks the new `next`.
-3. With the last chunk (and its `sha256`), core joins the file and checks its
-   size and SHA-256, in the background: the file is kept, or failed with
-   why. The minion ends the task with the
+3. With the last chunk (and its `sha256`), core checks the file's size and
+   SHA-256 — a one-chunk file at once, a multi-chunk one joined in the
+   background: the file is kept, or failed with why. The minion ends the task
+   with the
    [`file_download`](../../task-results-and-actions/#file_download) data (a
    picture: the [`screenshot`](../../task-results-and-actions/#screenshot) data) once core has every byte.
 
@@ -225,7 +226,8 @@ file](#core-sending-a-file), the minion pulling it, with three differences:
 
 1. The task's `stream` arg is `{xfer, name, stream: true}`: core knows neither
    the size nor the SHA-256 when the task goes out. The first chunk says
-   `total`, which core learns from its uploader.
+   `total` (which core learns from its uploader), `task` and `name`; an empty
+   stream sends one chunk with no `data`, `total` 0 and `sha256` of `""`.
 2. Core passes the uploader's bytes through a small buffer (a few chunks,
    shared by core's instances). It answers each ask with the bytes from
    `next` the buffer has, as many as the reply has room for (512 KiB at
@@ -251,12 +253,6 @@ with no uploader**, when core cancels the task. Its uploader then gets an
 error, and the minion removes its temporary file.
 
 ## A capped transfer
-
-:::note[Status]
-Built in the protocol, core, and BOB, SSH, and Dumbo for `download_file` and
-`upload_file`. `max_rate` on `stream_file` and `upload_stream` is a **draft**
-(not yet built in the protocol, core, or factories).
-:::
 
 A `download_file`, `upload_file`, `stream_file`, or `upload_stream` task may
 carry `max_rate`
@@ -309,10 +305,11 @@ file goes **at once**, a capped one goes as the cap allows:
 - **Kept files** (a minion's downloads and screenshots, and task files for
   uploads) live in
   core's **minion files bucket** (`MINION_FILE_BUCKET`, `minion-files`),
-  apart from the wiki's and the builds'. While a minion's file comes, core
-  keeps each chunk as an object of its own, so any core instance takes the
-  next one, and joins them at the end, a few files at a time. Files stay
-  until their operation is deleted.
+  apart from the wiki's and the builds'. A one-chunk file goes straight to its
+  kept object; while a multi-chunk file comes, core keeps each chunk as an
+  object of its own, so any core instance takes the next one, and joins them
+  at the end, a few files at a time. Files stay until their operation is
+  deleted.
 - Core reads a file's **type** from its first chunk, and again from the
   whole once it is joined. Any member of the operation can download it from
   `GET /api/v1/minion-files/{id}`, which answers byte ranges and names it as
@@ -342,7 +339,7 @@ file goes **at once**, a capped one goes as the cap allows:
 | | |
 |---|---|
 | A chunk's data | 512 KiB |
-| A download's or an upload's speed | `max_rate` of its task, bytes a second; none by default ([a capped transfer](#a-capped-transfer)) |
+| A transfer's speed | `max_rate` of its task, bytes a second; none by default ([a capped transfer](#a-capped-transfer)) |
 | A kept file | 2 GiB by default (`MINION_FILE_MAX_SIZE`, at most 64 GiB) |
 | A screenshot's thumbnail | 400 pixels a side; none for a picture of over 40 million pixels or 64 MiB |
 | A streamed file | no limit |

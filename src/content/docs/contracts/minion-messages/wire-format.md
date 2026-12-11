@@ -203,6 +203,11 @@ packed = {
   more, that did not shrink, the sender sends its next MiB of that stream
   as it is, without trying, and then tries again. Core does so; a minion
   may too.
+- **A transfer's chunks, a transfer at a time.** Many files core sends are
+  compressed or encrypted already too. After three of a transfer's `chunk`
+  items in a row, of 256 bytes or more, that did not shrink, core sends its
+  next 4 MiB of that transfer as it is, without trying, and then tries
+  again.
 
 **Sizes.** The message's 768 KiB counts its items inflated; a connection's
 `max_message` counts them as sent, so core, which deflates an item as it
