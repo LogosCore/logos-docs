@@ -533,18 +533,29 @@ feedback = {
   page's answer to core's call. Core answers nothing: the message that
   carried it went, and one sent again adds nothing.
 - **Core keeps it with the session**: the newest 1,000 entries, gone with
-  the operation. The session counts the errors that came since someone
-  last marked them read; read is the same for everyone of the operation
-  (**Mark all read**).
-- **Only errors are unread**: warnings and info are kept and shown as
-  errors are, and never counted, so a warning that comes back for a
-  problem no one can mend flags nothing. An error or a warning marks the
-  task it is about in its list; info marks nothing.
+  the operation. The session counts the errors and warnings that came
+  since someone last marked them read; read is the same for everyone of
+  the operation (**Mark all read**). Info is kept and shown, and never
+  unread.
+- **Operators ignore a kind of it, one session at a time**: an entry's
+  code, or for an entry with no code its exact message. Ignored entries
+  are kept and shown, dimmed, and flag nothing, whatever their level:
+  neither the session nor the task they are about. The rule is the same
+  for everyone of the operation, and holds for the session alone; another
+  session's entries of that kind flag it until ignored there too. Adding
+  or removing a rule marks the session's entries of its kind at once, and
+  counts the session's and its tasks' feedback again; entries to come are
+  marked as they come. A session holds 100 rules at most. So a warning
+  that comes back for a problem no one can mend is ignored, rather than
+  flagging the session again after every read.
+- **An error or a warning marks the task it is about** in its list, unless
+  ignored; info marks nothing.
 - **Operators see it** in the Sessions table, beside the session's number
-  (unread errors, which core also sorts and filters by), in the session's
-  **Feedback** tab (newest first, paged, by level and by a word of its
-  message or code), as a count of unread errors on the session's console
-  tab, and on the task it is about.
+  (an error's icon while an error is unread, else a warning's), in the
+  session's **Feedback** tab (newest first, paged, by level and by a word
+  of its message or code, with the session's ignore rules), as a count of
+  unread errors and warnings on the session's console tab, and on the task
+  it is about.
 - **A polling minion sends it with its next check-in**, at once rather
   than on its schedule.
 
