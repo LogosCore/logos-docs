@@ -533,10 +533,14 @@ feedback = {
   page's answer to core's call. Core answers nothing: the message that
   carried it went, and one sent again adds nothing.
 - **Core keeps it with the session**: the newest 1,000 entries, gone with
-  the operation. The session counts the errors and warnings that came
-  since someone last marked them read; read is the same for everyone of
-  the operation (**Mark all read**). Info is kept and shown, and never
-  unread.
+  the operation. The session counts the errors, warnings and info that
+  came since someone last marked them read; read is the same for everyone
+  of the operation (**Mark all read**).
+- **Core adds its own**, of the session itself, beside the minion's: kept,
+  counted and ignored as the minion's are, marked as core's, with codes
+  that start `core.`. A restart, a new process claiming the persisted
+  session, is info, `core.restart`, saying which process took over from
+  which.
 - **Operators ignore a kind of it, one session at a time**: an entry's
   code, or for an entry with no code its exact message. Ignored entries
   are kept and shown, dimmed, and flag nothing, whatever their level:
@@ -551,11 +555,11 @@ feedback = {
 - **An error or a warning marks the task it is about** in its list, unless
   ignored; info marks nothing.
 - **Operators see it** in the Sessions table, beside the session's number
-  (an error's icon while an error is unread, else a warning's), in the
+  (the icon of the gravest level unread: an error's, a warning's, info's), in the
   session's **Feedback** tab (newest first, paged, by level and by a word
   of its message or code, with the session's ignore rules), as a count of
-  unread errors and warnings on the session's console tab, and on the task
-  it is about.
+  unread errors, warnings and info on the session's console tab, and on
+  the task it is about.
 - **A polling minion sends it with its next check-in**, at once rather
   than on its schedule.
 
