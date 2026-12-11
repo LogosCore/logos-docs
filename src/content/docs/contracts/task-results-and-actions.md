@@ -92,9 +92,9 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`list_dir`](#list_dir) | `path` (string) | `dir_listing` | a listing's Up, crumbs and List directory; Browse files |
 | [`download_file`](#download_file) | `path` (string), `max_rate` (bytes; [Max speed](#max-speed)) | `file_download` | a listing's file: Download |
 | [`upload_file`](#upload_file) | `path` (string), `file` (file), `overwrite` (bool), `max_rate` (bytes; [Max speed](#max-speed)) | `file_upload` | a listing's folder: Upload here |
-| [`upload_stream`](#upload_stream) | `path` (string), `stream` (stream), `overwrite` (bool) | `file_upload` | a listing's folder: Upload here |
+| [`upload_stream`](#upload_stream) | `path` (string), `stream` (stream), `overwrite` (bool), `max_rate` (bytes; [Max speed](#max-speed)) | `file_upload` | a listing's folder: Upload here |
 | [`delete_path`](#delete_path) | `path` (string), `recursive` (bool) | none | a listing's entry: Delete |
-| [`stream_file`](#stream_file) | `path` (string) | `file_stream` | a listing's file: Stream |
+| [`stream_file`](#stream_file) | `path` (string), `max_rate` (bytes; [Max speed](#max-speed)) | `file_stream` | a listing's file: Stream |
 | [`walk_dir`](#walk_dir) | `path` (string) | `dir_walk` | a listing's or the file browser's folder: Walk from here |
 | [`list_volumes`](#list_volumes) | nothing | `volumes` | the file browser's roots: Refresh, and once by itself |
 | [`list_processes`](#list_processes) | nothing | `process_list` | a process list's Refresh |
@@ -459,39 +459,42 @@ Sends a file to core: what a listing's file's **Download** runs.
 ### Max speed
 
 :::note[Status]
-Built in the protocol and in core. No minion keeps it yet: BOB, SSH and
-Dumbo declare no `max_rate`, so no task carries one until their factories
-do. Until then what core does is built and tested, and not run.
+Built in the protocol, core, and BOB, SSH, and Dumbo for `download_file` and
+`upload_file`. `max_rate` on `stream_file` and `upload_stream` is a **draft**
+(not yet built in the protocol, core, or factories).
 :::
 
 `max_rate` caps how fast a file moves, so one transfer does not fill a slow
-connection's messages or a scarce network. It is a param of both file
-actions, `download_file` and `upload_file`. A tunnel's `cap`
-([Bandwidth cap](../minion-messages/tunnels/#bandwidth-cap)) is the same
-kind of param.
+connection's messages or a scarce network. It is a param of all four file
+actions: `download_file`, `upload_file`, `stream_file`, and `upload_stream`.
+A tunnel's `cap` ([Bandwidth cap](../minion-messages/tunnels/#bandwidth-cap))
+is the same kind of param.
 
 - **What it says.** Bytes a second, over the whole transfer. `0` (the
-  default), or no value, for none: as fast as the connection carries. Each
-  task is capped on its own, so two downloads at 512 KiB a second take
-  1 MiB a second together. A cap past what the connection carries changes
-  nothing.
-- **Every command of the two actions declares it**, a `bytes`, as it
+  default), or no value, for none: as fast as the connection carries (or as
+  fast as a stream's far end). Each task is capped on its own, so two
+  downloads at 512 KiB a second take 1 MiB a second together. A cap past what
+  the connection carries changes nothing.
+- **Every command of the four actions declares it**, a `bytes`, as it
   declares `path`, with a default: `0`, unless a factory caps its own
   instead. A task may leave it out and runs at the default.
 - **The minion keeps it**, both ways
   ([a capped transfer](../minion-messages/file-transfers/#a-capped-transfer)).
-  Core puts it in the task's args as any param, and for an upload sizes
-  the chunks it sends by it. A `bind-call` page can wait in no call, so
-  there core keeps the cap, both ways
+  Core puts it in the task's args as any param, and for an upload (including
+  `upload_stream`) sizes the chunks it sends by it. A `bind-call` page can
+  wait in no call, so there core keeps the cap, both ways
   ([A capped transfer](../minion-messages/file-transfers/#a-capped-transfer)).
 - **Where it is set.** In the command form and on the command line, as any
   param, with its default shown. **Upload here…** has **Max speed** beside
-  Overwrite: the command's default, to change for that one upload.
-  **Download** from a menu (a listing's file, the file browser, a process
-  list) gives the path alone and runs at the default; a capped download is
-  run from the console.
-- **Streams take none.** A `stream_file` goes as its downloader takes it,
-  an `upload_stream` as its uploader sends: neither declares `max_rate`.
+  Overwrite: the command's default, to change for that one upload (for both
+  `upload_file` and `upload_stream`). **Download** and **Stream** from a menu
+  (a listing's file, the file browser, a process list) give the path alone
+  and run at the default; a capped download or stream is run from the
+  console.
+- **On streams.** A `stream_file` also honours its downloader's pace and an
+  `upload_stream` its uploader's: when the far end is slower than `max_rate`,
+  the far end sets the pace; when the far end is faster, `max_rate` caps how
+  fast the minion sends or pulls.
 
 ## file_upload
 
@@ -588,7 +591,8 @@ core, with nothing kept.
 
 - **Core gives** `path` (a `string`, as for
   [`upload_file`](#upload_file)), `stream` (a `stream`: the file's name;
-  without one, the path's last part names it) and `overwrite` (a `bool`).
+  without one, the path's last part names it), `overwrite` (a `bool`), and
+  `max_rate` (a `bytes`, [Max speed](#max-speed)).
 - **Needs result** `file_upload`.
 - The command's minion gets the file [streamed from
   core](../minion-messages/file-transfers/#streaming-a-file-to-a-minion), writes it to a
@@ -815,8 +819,10 @@ The task's Stream tab, laid out as a file's Overview:
 Streams a file to whoever downloads it: what a listing's file's **Stream**
 runs.
 
-- **Core gives** `path`, a `string`: the file to stream, `path` + `sep` +
-  the entry's name for a file in a listing.
+- **Core gives**:
+  - `path`, a `string`: the file to stream, `path` + `sep` +
+    the entry's name for a file in a listing;
+  - `max_rate`, a `bytes` ([Max speed](#max-speed)): as a download's.
 - **Needs result** `file_stream`.
 - The command's minion [streams](../minion-messages/file-transfers/#streaming-a-file) the
   file for the task, and ends the task with the `file_stream` data once its
@@ -1974,7 +1980,8 @@ before stay valid. A change that cannot be made that way is a new name
   would be a second rule, for one param. Before 1.0 nothing stays for
   compatibility ([Changing the vocabulary](#changing-the-vocabulary)), and
   the default is what lets core run the action with the path alone.
-- **Why streams take none.** A stream's pace is whoever is at its far end:
-  the downloader, which core's acks let through as it takes, or the
-  uploader. Each may already go as slowly as it likes, so a cap would be a
-  third pace to keep over theirs.
+- **Why streams also take `max_rate`.** A stream's far end (the downloader or
+  uploader) sets a lower bound when it is slow, but a fast client can still
+  saturate a minion's link or a scarce network. Giving `stream_file` and
+  `upload_stream` the same `max_rate` param caps the minion's side uniformly
+  across all four file transfer actions.

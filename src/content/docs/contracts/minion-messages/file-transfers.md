@@ -11,8 +11,8 @@ flows, all made of the same `chunk` and `ack` items:
 |---|---|---|---|---|
 | [A minion sending a file](#a-minion-sending-a-file) | minion → core | [`download_file`](../../task-results-and-actions/#download_file); a [`screenshot`](../../task-results-and-actions/#screenshot)'s picture | yes, in its minion files bucket | the minion, acked by core; a cap may slow it ([a capped transfer](#a-capped-transfer)) |
 | [Core sending a file](#core-sending-a-file) | core → minion | [`upload_file`](../../task-results-and-actions/#upload_file) | it was kept already (a task file) | the minion, pulling; a cap may slow it ([a capped transfer](#a-capped-transfer)) |
-| [Streaming a file](#streaming-a-file) | minion → core → a downloader | [`stream_file`](../../task-results-and-actions/#stream_file) | a copy, within its size limit | the downloader |
-| [Streaming a file to a minion](#streaming-a-file-to-a-minion) | an uploader → core → minion | [`upload_stream`](../../task-results-and-actions/#upload_stream) | no | the uploader and the minion |
+| [Streaming a file](#streaming-a-file) | minion → core → a downloader | [`stream_file`](../../task-results-and-actions/#stream_file) | a copy, within its size limit | the downloader, or a cap ([a capped transfer](#a-capped-transfer)) |
+| [Streaming a file to a minion](#streaming-a-file-to-a-minion) | an uploader → core → minion | [`upload_stream`](../../task-results-and-actions/#upload_stream) | no | the uploader and the minion, or a cap ([a capped transfer](#a-capped-transfer)) |
 
 How operators start and watch each flow in the web app (Download, Upload
 here, the stream's link and curl command) is in [Task Results and
@@ -253,12 +253,13 @@ error, and the minion removes its temporary file.
 ## A capped transfer
 
 :::note[Status]
-Built in the protocol and in core. No minion keeps it yet: BOB, SSH and
-Dumbo declare no `max_rate`, so no task carries one until their factories
-do. Until then what core does is built and tested, and not run.
+Built in the protocol, core, and BOB, SSH, and Dumbo for `download_file` and
+`upload_file`. `max_rate` on `stream_file` and `upload_stream` is a **draft**
+(not yet built in the protocol, core, or factories).
 :::
 
-A `download_file` or `upload_file` task may carry `max_rate`
+A `download_file`, `upload_file`, `stream_file`, or `upload_stream` task may
+carry `max_rate`
 ([Max speed](../../task-results-and-actions/#max-speed)): the most the file
 moves, bytes a second; `0`, or none, for no cap. Where the flows above say a
 file goes **at once**, a capped one goes as the cap allows:
@@ -291,6 +292,14 @@ file goes **at once**, a capped one goes as the cap allows:
     answered with `ack {xfer, next, hold}`, as a stream's is. Once it holds
     one, core calls the page with an ack without `hold`; the page asks
     again, and the chunk follows.
+- **Streams with a cap.**
+  - A `stream_file` sends its empty announcement (`off` 0, no data) at once;
+    once un-held by a downloader, its data chunks follow the bucket (and
+    pause on `hold` when the downloader's buffer is full).
+  - An `upload_stream` pulls from core's buffer only when both the bucket
+    holds a chunk and core is not holding (`hold`). Core sizes the chunks it
+    sends by the cap, and for a `bind-call` page holds pulls until both the
+    bucket and the buffer have bytes.
 - **Nothing else changes.** A capped transfer resumes, ends with its task
   and is refused as any other. A slow one is no stalled one: the day
   without a chunk stands.
