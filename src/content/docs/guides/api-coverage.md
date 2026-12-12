@@ -3,11 +3,14 @@ title: "API and MCP Coverage"
 ---
 
 What each area of Logos offers through each way in: the web app, the API a
-script uses with a personal API key ([Using the API](../using-the-api/)),
-and the MCP endpoint an agent uses with an agent key ([Agents and
-MCP](../agents-and-mcp/)). The API reaches everything the web app does,
-bar what the web app works out in the browser alone; MCP reaches most of it
-too, and the table says what each area still keeps from an agent.
+script uses with a personal API key ([Using the API](../using-the-api/)) — or
+a factory's task code uses within one operation with a per-task `lgf_` token
+narrowed by `api_scopes` (draft, [Factory API
+Access](../../contracts/factory-api/)) — and the MCP endpoint an agent uses
+with an agent key ([Agents and MCP](../agents-and-mcp/)). The API reaches
+everything the web app does, bar what the web app works out in the browser
+alone; MCP reaches most of it too, and the table says what each area still
+keeps from an agent.
 
 ✓ all of it, ~ part of it (what, beside it), – nothing.
 

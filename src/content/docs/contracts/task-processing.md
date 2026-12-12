@@ -2,10 +2,6 @@
 title: "Task Processing"
 ---
 
-:::caution[Draft]
-An agreed design, not built yet.
-:::
-
 A command of a factory's build schema may declare **preprocess** and
 **postprocess** steps: the factory's own code, in the factory module, runs
 before the task goes to the minion, preparing what the minion gets, and after
@@ -87,6 +83,7 @@ schema](../minion-build/#commands):
 | `preprocess` | Optional. `true`: core calls the factory (`factory.preprocess`) before queuing the task for the minion. |
 | `postprocess` | Optional. `true`: core calls the factory (`factory.postprocess`) once the minion sends the task's `done` part, before ending the task. |
 | `wire_params[]` | Optional, with `preprocess` alone. The params the minion actually reads on the wire: field specs as a command's `params`, each with a `num` (1 to 65 535, unique in `wire_params`), one `file` at most, and no `stream` or `when`. Without `wire_params`, the minion reads `params`. |
+| `api_scopes[]` | Optional (draft, [Factory API Access](../factory-api/#permission-scopes)). Permission tags granting `factory.preprocess` and `factory.postprocess` a short-lived `api_token` (`lgf_…`) to read the session, its build or the operation, and write findings, wiki pages or task-board items in the session's operation. |
 
 - **An `op` is required.** `preprocess` and `postprocess` wrap a minion
   command's `op`; a command with no `op` is a [composite](../task-outsourcing/)
@@ -213,11 +210,17 @@ reply in the [AMQP envelope](../amqp-envelope/).
 
 ### `factory.preprocess`
 
+:::note[Status]
+`operation_id`, `api_token` and `api_scopes` in the unified call header below
+are part of [Factory API Access](../factory-api/) (draft, not built yet).
+:::
+
 Request `payload`:
 
 ```json
 {
   "task_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "operation_id": "6a1f3c0e-2d4b-4e8f-9a7c-5b3d1e0f2a9c",
   "session_id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427",
   "build_id": "5b0c4f6e-8a1d-4c2b-9e7f-3d2a1b0c9e8f",
   "deadline": "2026-11-20T14:30:10Z",
@@ -247,8 +250,8 @@ Request `payload`:
 
 | Field | Meaning |
 |---|---|
-| `task_id`, `session_id`, `build_id` | The task, its session, and the session's build id. |
-| `deadline` | When core stops waiting for the answer: the call's timeout after it was sent. Its links last until a minute past it. |
+| `task_id`, `operation_id`, `session_id`, `build_id` | The task, its operation, its session, and the session's build id ([Unified task call header](../factory-api/#unified-task-call-header)). |
+| `deadline` | When core stops waiting for the answer: the call's timeout after it was sent. Its links and `api_token` last until a minute past it. |
 | `command`, `args` | The command's `id`, and the task's args by `params` key, defaults filled in. A `file` param holds the file's id; a `credential` or `credential_list` param holds the credential id(s). |
 | `actor` | Who queued the task; absent for a task core queued itself. |
 | `target`, `platform` | The build's target and platform (`windows/amd64`, `any/any`). |
@@ -256,6 +259,7 @@ Request `payload`:
 | `files` | Every file `args` names, by id, each `{id, name, size, sha256, url}` with a signed link to fetch it whole. Absent when `args` names no file. |
 | `credentials` | Every credential `args` names, by id, with its secret values ([What a module gets](../credentials/#what-a-module-gets)). Absent when `args` names none. For this call alone: never logged, kept or echoed ([Trust](#trust)). |
 | `upload_url` | Where the factory may `PUT` a file for the task ([Files and credentials](#files-and-credentials)). |
+| `api_token`, `api_scopes` | Present when the command declares [`api_scopes`](../factory-api/#declaring-api_scopes) and at least one scope is granted: a short-lived `lgf_…` bearer token for core's API in `operation_id`, and the effective scopes it grants. |
 
 Reply `payload`:
 
@@ -293,6 +297,7 @@ Request `payload`:
 ```json
 {
   "task_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "operation_id": "6a1f3c0e-2d4b-4e8f-9a7c-5b3d1e0f2a9c",
   "session_id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427",
   "build_id": "5b0c4f6e-8a1d-4c2b-9e7f-3d2a1b0c9e8f",
   "deadline": "2026-11-20T14:30:25Z",
@@ -323,7 +328,7 @@ Request `payload`:
 
 | Field | Meaning |
 |---|---|
-| `task_id`, `session_id`, `build_id`, `deadline`, `command`, `args`, `actor`, `target`, `platform`, `os`, `arch`, `upload_url` | As in `factory.preprocess`. |
+| `task_id`, `operation_id`, `session_id`, `build_id`, `deadline`, `command`, `args`, `actor`, `target`, `platform`, `os`, `arch`, `upload_url`, `api_token`, `api_scopes` | As in `factory.preprocess` ([Factory API Access](../factory-api/)). |
 | `wire_args` | Present when `preprocess` changed the args or the command declares `wire_params`: the resolved args sent to the minion, by `wire_params` (or `params`) key. |
 | `ctx` | The bytes `factory.preprocess` left on the task, base64; absent when there are none. |
 | `result` | What the minion returned, below. |

@@ -43,7 +43,10 @@ now; a new password is 12 characters at least, 72 bytes at most.
 
 An *agent key* (`lga_`) is another thing: it reaches the MCP endpoint
 alone, narrowed to the operations and role it was given ([Agents and
-MCP](../agents-and-mcp/)). [API and MCP Coverage](../api-coverage/) says
+MCP](../agents-and-mcp/)). A *factory task token* (`lgf_`, draft: [Factory API
+Access](../../contracts/factory-api/)) is a short-lived bearer token core hands
+a factory for one task, narrowed to that task's operation and the command's
+declared `api_scopes`. [API and MCP Coverage](../api-coverage/) says
 what each area offers through each.
 
 ## Endpoints

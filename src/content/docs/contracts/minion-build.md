@@ -398,8 +398,9 @@ does when they build it: a minion built for one job carries nothing more.
 | `kinds[]` | Optional. The [connection kinds](../../module-types/#connection-kinds) the command works over, each one the factory's minions use with some channel; empty means every kind. For a command that does not work, or not well, over the others (an interactive shell needs both sides speaking at once): core refuses its task on a session whose minion uses another kind, saying which. The build form's command list, the factory's page and `help` say where it works; the console's command line marks one the session's minion cannot take where it is ("switch first"). |
 | `composite` | Optional ([Task Outsourcing](../task-outsourcing/)). `true`: the factory's code (`factory.compose`) runs the session's other commands as subtasks before and after the command's own `op`, or in its place when `op` is omitted. Not with `opens`, `serves`, `preprocess` or `postprocess`. |
 | `uses[]` | Required with `composite`, refused without ([Task Outsourcing](../task-outsourcing/#a-composite-command)): the commands its subtasks may run, by `id`, each with an `op` and on every target and platform the composite is on. |
-| `preprocess`, `postprocess` | Optional (draft, [Task Processing](../task-processing/)). `true`: the factory's code runs before the task goes to the minion (`factory.preprocess`), preparing its wire args and files, and/or after the minion's `done` part arrives (`factory.postprocess`), turning what the minion returned into the task's output, data and files. Not with `composite`, `opens` or `serves`. |
-| `wire_params[]` | Optional, with `preprocess` alone (draft, [Task Processing](../task-processing/#declaring-preprocess-and-postprocess)). When what the operator fills in (`params`, which then carry no `num`) differs from what the minion reads on the wire: field specs numbered 1 to 65 535, one `file` at most, no `stream`. |
+| `preprocess`, `postprocess` | Optional ([Task Processing](../task-processing/)). `true`: the factory's code runs before the task goes to the minion (`factory.preprocess`), preparing its wire args and files, and/or after the minion's `done` part arrives (`factory.postprocess`), turning what the minion returned into the task's output, data and files. Not with `composite`, `opens` or `serves`. |
+| `wire_params[]` | Optional, with `preprocess` alone ([Task Processing](../task-processing/#declaring-preprocess-and-postprocess)). When what the operator fills in (`params`, which then carry no `num`) differs from what the minion reads on the wire: field specs numbered 1 to 65 535, one `file` at most, no `stream`. |
+| `api_scopes[]` | Optional, with `preprocess`, `postprocess` or `composite` alone (draft, [Factory API Access](../factory-api/#permission-scopes)). Permission tags (`session:read`, `build:read`, `hosts:write`, `credentials:write`, `hashes:write`, `wiki:write`, …) granting the factory's task calls a short-lived `api_token` (`lgf_…`) for core's API in the session's operation. |
 
 - A build's commands are the ones picked, the required ones of its target
   and platform and everything any picked `composite` command `uses`
@@ -445,7 +446,7 @@ does when they build it: a minion built for one job carries nothing more.
   `wire_params`): the factory's code prepares what goes to the minion before
   the task is queued for it, and shapes what comes back into the task's
   output, data and files, without running subtasks ([Task
-  Processing](../task-processing/), a draft).
+  Processing](../task-processing/)).
 - A command may be composite (`composite`, `uses`): the factory's code
   runs the session's other commands as subtasks before and after the
   command's own op, or in its place for a command with no `op`, which never

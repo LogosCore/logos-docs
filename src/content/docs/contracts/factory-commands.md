@@ -13,8 +13,9 @@ of the minion.
 A factory command works whether the session's minion can be reached or not:
 a lost session's, or a minion that checks in once a day. What it can do is
 what the factory can do with what core gives it: the task's args and files,
-and everything core keeps of the session and of its build
-([`factory.command`](#factorycommand)).
+and — when the command declares [`api_scopes`](../factory-api/) — what it
+reads and writes of the session, its build and the operation through core's
+API ([`factory.command`](#factorycommand)).
 
 | Commands | Who runs them | Which sessions have them |
 |---|---|---|
@@ -48,6 +49,7 @@ schema](../minion-build/#the-build-schema), in a list of their own:
       "id": "whois",
       "label": "Who holds the address",
       "description": "Looks the address up in a registry the factory reaches.",
+      "api_scopes": ["session:read"],
       "params": [
         { "key": "address", "type": "string", "label": "Address", "description": "Empty: the session's external address" }
       ]
@@ -62,15 +64,18 @@ schema](../minion-build/#the-build-schema), in a list of their own:
 | `label`, `description` | Shown in the UI, as a command's. |
 | `params[]` | What a task of it takes: field specs as in a [management action](../module-management/), `file` ([task files](../task-results-and-actions/#task-files)) and [credentials](../credentials/) among them, as a command's: one `file` at most, no `stream` (a stream feeds a minion's task), and no `num`, since nothing of it goes to a minion. |
 | `result` | Optional. What its task's `data` is: one of core's [results](../task-results-and-actions/), its shape and view. Without one, the `data` shows as raw JSON. |
+| `api_scopes[]` | Optional (draft, [Factory API Access](../factory-api/#permission-scopes)). Permission tags (`session:read`, `build:read`, `hosts:write`, `wiki:write`, …) granting `factory.command` a rolling `api_token` (`lgf_…`) for core's API in the session's operation. |
 
-- **Every session of the factory kind's builds has it** while its build
-  record exists: the factory commands of the kind's latest schema (the one
-  core checks new builds against), whatever the build's target, commands and
-  schema version. Core runs one on an instance whose schema declares it.
-  Because a factory command hands the factory the build's record and
-  `request`, a session whose build has been deleted omits factory commands
-  from its command list (while its minion commands, composite commands and
-  connections keep working).
+- **Every session of the factory kind's builds has it**: the factory commands
+  of the kind's latest schema (the one core checks new builds against),
+  whatever the build's target, commands and schema version. Core runs one on
+  an instance whose schema declares it. Today's inline-`build` implementation
+  omits factory commands from a session whose build record was deleted (while
+  its minion commands, composite commands and connections keep working); once
+  [Factory API Access](../factory-api/#reading-the-session-and-its-build)
+  lands, factory commands stay available after build deletion as well
+  (`build:read` serves `"build_deleted": true` and the session's snapshotted
+  build metadata).
 - **One id, one command.** The latest schema refuses a factory command
   whose `id` one of its commands has, legacy ones included. A session's
   commands are those of the schema its build was built with
@@ -132,93 +137,49 @@ and the factory calls core on `logos.core.rpc`, each request and reply in the
 
 ### `factory.command`
 
-The task, the session as core keeps it, and the session's build: core's
-record of it, and the build request the factory got for it. Request
-`payload`:
+:::note[Status]
+The slimmed unified call header below — carrying IDs and an optional
+`api_token` (`session:read`, `build:read`, …) instead of inline `session` and
+`build` objects — is part of [Factory API Access](../factory-api/) (draft, not
+built yet). Today's code still sends `session` ([The session](#the-session))
+and `build` ([The build](#the-build)) inline on `factory.command` and requires
+the build record to exist.
+:::
+
+The task, its slim [unified header](../factory-api/#unified-task-call-header),
+its input files and credentials, and — when the command declares
+[`api_scopes`](../factory-api/#declaring-api_scopes) — its `api_token`.
+Request `payload`:
 
 ```json
 {
   "task_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "operation_id": "6a1f3c0e-2d4b-4e8f-9a7c-5b3d1e0f2a9c",
+  "session_id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427",
+  "build_id": "5b0c4f6e-8a1d-4c2b-9e7f-3d2a1b0c9e8f",
   "command": "whois",
   "args": { "address": "" },
   "actor": { "type": "user", "id": "f140266c-…", "name": "admin" },
-  "session": {
-    "session_id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427",
-    "number": 12,
-    "operation_id": "6a1f3c0e-2d4b-4e8f-9a7c-5b3d1e0f2a9c",
-    "build_id": "5b0c4f6e-8a1d-4c2b-9e7f-3d2a1b0c9e8f",
-    "target": "windows-exe",
-    "platform": "windows/amd64",
-    "description": "Finance workstation",
-    "build_description": "Workstations, EU edge",
-    "created_at": "2026-11-20T09:12:44Z",
-    "last_seen_at": "2026-11-22T14:29:58Z",
-    "staged": true,
-    "hello": {
-      "pid": 4120, "os": "windows", "arch": "amd64", "host": "WS-0042",
-      "user": "CORP\\alice", "domain": "CORP", "proc": "svchost.exe", "integrity": "medium",
-      "addrs": ["10.1.2.3", "172.17.0.1"], "version": "1.4.0",
-      "machine_id": "win-machine-guid:4c4c4544-0042-3510-8052-b4c04f4e3732",
-      "x": { "mode": "service" }, "roundtrip_time": 180
-    },
-    "acting": { "user": "CORP\\svc_backup", "domain": "CORP", "integrity": "high", "how": "impersonation", "since": "2026-11-22T13:02:10Z" },
-    "address": "10.1.2.3",
-    "peer_address": "203.0.113.7",
-    "peers": [{ "address": "203.0.113.7", "first_seen": "2026-11-20T09:12:44Z", "last_seen": "2026-11-22T14:29:58Z", "count": 5120 }],
-    "sleep": { "interval": 30000, "jitter": 20 },
-    "late_at": "2026-11-22T14:31:04Z",
-    "lost_at": "2026-11-22T14:32:16Z",
-    "connected": false,
-    "conn": 1, "conn_kind": "reverse-call", "conn_count": 1,
-    "max_tasks": 1,
-    "feedback_errors": 0,
-    "crypto": { "suite": "aes-256-cbc-hmac-sha256", "material": { "enc_key": "…", "mac_key": "…" } }
-  },
-  "build": {
-    "build_id": "5b0c4f6e-8a1d-4c2b-9e7f-3d2a1b0c9e8f",
-    "description": "Workstations, EU edge",
-    "target": "windows-exe",
-    "platform": "windows/amd64",
-    "schema_version": 1,
-    "created_by": { "type": "user", "id": "f140266c-…", "name": "admin" },
-    "created_at": "2026-11-20T09:05:10Z",
-    "started_at": "2026-11-20T09:05:11Z",
-    "finished_at": "2026-11-20T09:06:02Z",
-    "instance": "example-1",
-    "factory_version": "0.4.2",
-    "request": { "build_id": "5b0c4f6e-8a1d-4c2b-9e7f-3d2a1b0c9e8f", "target": "windows-exe", "platform": "windows/amd64", "schema_version": 1 },
-    "connection_descriptions": ["EU edge, through the CDN"],
-    "error_codes": [{ "code": 3, "exit_code": 117, "label": "No connection it can use" }],
-    "warnings": ["debug build: strings are not obfuscated"],
-    "artifact": {
-      "filename": "WinTelemetry.exe", "size": 2412544,
-      "sha256": "28afe4a10a4a7d593623dcd1eee11f519b056d2bfdda4c7b0bd7a57fc3a5fc8b",
-      "media_type": "application/vnd.microsoft.portable-executable",
-      "url": "/api/factory/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7/artifact?sig=…"
-    },
-    "files": {
-      "0f9a2c1e-6f1b-4a43-9d4e-2b9b3c1d7e55": {
-        "id": "0f9a2c1e-6f1b-4a43-9d4e-2b9b3c1d7e55", "name": "app.ico", "size": 4286,
-        "sha256": "9f2c41d0e5a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2",
-        "media_type": "image/x-icon",
-        "url": "/api/factory/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7/build-files/0f9a2c1e-6f1b-4a43-9d4e-2b9b3c1d7e55?sig=…"
-      }
-    }
-  },
-  "upload_url": "/api/factory/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7/files?sig=…"
+  "target": "windows-exe",
+  "platform": "windows/amd64",
+  "os": "windows",
+  "arch": "amd64",
+  "upload_url": "/api/factory/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7/files?sig=…",
+  "api_token": "lgf_eyJhbGciOi…",
+  "api_scopes": ["session:read"]
 }
 ```
 
 | Field | Meaning |
 |---|---|
-| `task_id` | The task. |
+| `task_id`, `operation_id`, `session_id`, `build_id` | The task, its operation, its session, and the session's build id ([Unified task call header](../factory-api/#unified-task-call-header)). |
 | `command`, `args` | The task's command, and its args by param key, defaults filled in: a `file` param's arg is the file's id, a credential param's the credential's (a credential list's, their ids). |
 | `actor` | Who queued the task, as a build's `actor` says who started the build; absent for a task core queued itself. |
-| `session` | The session, as core keeps it ([The session](#the-session)). |
-| `build` | Its build: core's record, and the request the factory got ([The build](#the-build)). |
+| `target`, `platform`, `os`, `arch` | The build's target and platform, and what the session's minion reported in its [`hello`](../minion-messages/sessions/#hello). |
 | `files` | The files the args name, by id: each its `id`, `name`, `size`, `sha256`, optional `media_type`, and a `url` to fetch it whole. |
 | `credentials` | The credentials the args name, by id, with their secrets ([Credentials](../credentials/)). |
 | `upload_url` | Where the factory puts a file for the task: a `PUT` of the whole, as [a composite's code does](../task-outsourcing/#files). |
+| `api_token`, `api_scopes` | Present when the command declares [`api_scopes`](../factory-api/#declaring-api_scopes) and at least one scope is granted: a 5-minute rolling `lgf_…` bearer token (refreshed in `factory.command.output` replies) for `/api/v1/graphql`, REST, and `GET /api/factory/tasks/:task/{session,build}`. |
 
 A field core has no value for is absent. Links are paths on core's
 address (`?expires=<unix>&sig=<hex>`, shortened to `?sig=…` above), signed for
@@ -230,6 +191,9 @@ a task the instance already accepted is accepted again, and never runs it
 twice.
 
 #### The session
+
+Returned by `GET /api/factory/tasks/:task/session` when the command declares
+`session:read` ([Reading the session and its build](../factory-api/#reading-the-session-and-its-build)):
 
 | Field | Meaning |
 |---|---|
@@ -254,6 +218,11 @@ twice.
 | `crypto` | Its suite and key material: what its minion's messages are sealed with now. |
 
 #### The build
+
+Returned by `GET /api/factory/tasks/:task/build` when the command declares
+`build:read` (including `"build_deleted": true` and the session's snapshotted
+build metadata when the build record was deleted;
+[Reading the session and its build](../factory-api/#reading-the-session-and-its-build)):
 
 | Field | Meaning |
 |---|---|
@@ -296,7 +265,9 @@ Request `payload`:
   in order: one whose call was lost goes again with the same `seq`, and
   core keeps it once.
 
-Reply `payload`: `{ "task_id": "…", "seq": 1, "ack": true }`. A `not_found`
+Reply `payload`: `{ "task_id": "…", "seq": 1, "ack": true }` (plus a refreshed
+`"api_token": "lgf_…"` when the command holds one;
+[Token lifetime and refresh](../factory-api/#token-lifetime-and-refresh)). A `not_found`
 error means core no longer waits for the task from this instance (it was
 stopped, or is another's), and the factory stops it.
 

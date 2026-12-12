@@ -94,7 +94,7 @@ an error only for an invalid config, at once.
 
 | `factory.Config` | |
 |---|---|
-| `Config` | The module session ([With the Go SDKs](../../implementing-a-module/#with-the-go-sdks)): `AMQPURL`, `Identity` (module type `factory` by default, any other refused), `Management`, `Logs`, `Core`, `Options`, `Logger`, `Handlers` (which may not take `factory.build`, `factory.build.cancel`, `factory.compose`, `factory.command` or `factory.command.cancel`). |
+| `Config` | The module session ([With the Go SDKs](../../implementing-a-module/#with-the-go-sdks)): `AMQPURL`, `Identity` (module type `factory` by default, any other refused), `Management`, `Logs`, `Core`, `Options`, `Logger`, `Handlers` (which may not take `factory.build`, `factory.build.cancel`, `factory.preprocess`, `factory.postprocess`, `factory.compose`, `factory.command` or `factory.command.cancel`). |
 | `Build` | The build schema. Required; checked as core checks it (`protocol.ValidateBuildSchema` and `protocol.ValidateCodecOwner`). |
 | `Builder` | Builds the minions. Required. |
 | `Dev` | Registers a development instance: core gives it only the builds pinned to it, never an Auto one, and only those builds' factory commands, task processing calls and composite calls ([Registration](../../contracts/module-lifecycle/#moduleregister)). |
@@ -103,7 +103,7 @@ an error only for an invalid config, at once.
 | `HTTPClient` | For build, composite and factory command HTTP transfers. By default module-core's `coretls.Client()`, which trusts core as the environment says ([How modules reach core](../../core-infrastructure/#how-modules-reach-core)). It needs no timeout: each transfer ends with its call's context or deadline. |
 | `ShutdownGrace` | How long a stopping factory waits for the results of the builds and factory command tasks it cancelled: 10 s by default (`<= 0` uses 10 s). |
 | `Codec` | The layers of the minions' codec that are the factory's own (`codeclink.Codec`): required when the schema names a suite or an envelope of its own, refused otherwise ([below](#a-codec-of-its-own)). |
-| `Preprocessors`, `Postprocessors` | Draft ([below](#task-preprocessing-and-postprocessing)): the code of the schema's commands that declare `preprocess` or `postprocess`, a `Preprocessor` / `Postprocessor` by command id, required for each and refused for another id. |
+| `Preprocessors`, `Postprocessors` | The code of the schema's commands that declare `preprocess` or `postprocess` ([below](#task-preprocessing-and-postprocessing)), a `Preprocessor` / `Postprocessor` by command id, required for each and refused for another id. |
 | `Composers` | The code of the schema's composite commands, a `Composer` by command id: required for each, refused for another id ([below](#composite-commands)). |
 | `MaxConcurrentDecisions` | Calls about composite commands' tasks and `preprocess`/`postprocess` hooks answered at once, 4 by default: one past it gets `busy`, and core calls again. |
 | `FactoryCommands` | The code of the schema's factory commands, a `FactoryCommand` by command id: required for each, refused for another id ([below](#factory-commands)). |
@@ -155,10 +155,6 @@ end of a real link. [Codecs](../../contracts/minion-messages/codecs/) is the
 contract.
 
 ### Task preprocessing and postprocessing
-
-:::caution[Draft]
-An agreed design, not built yet ([Task Processing](../../contracts/task-processing/)).
-:::
 
 A command in `commands` may declare `preprocess`, `postprocess`, or both (with
 optional `wire_params` when what operators fill in differs from what the minion
@@ -255,6 +251,21 @@ longer waits for it, or when the factory stops. The contract's page has a
 whole one ([A factory's code](../../contracts/factory-commands/#a-factorys-code)).
 In tests, `factorytest.Command` (with `factorytest.Session` and
 `factorytest.BuildOf`, or `factory.CommandOnce`) runs one task as Run would.
+
+### Calling core's API
+
+:::caution[Draft]
+An agreed design, not built yet ([Factory API Access](../../contracts/factory-api/)).
+:::
+
+A command in `commands` (one with `preprocess`, `postprocess` or `composite`)
+or `factory_commands` may declare `api_scopes` (`session:read`, `build:read`,
+`hosts:write`, `credentials:write`, `hashes:write`, `wiki:write`, …). Core
+then hands each task call a short-lived `lgf_…` bearer token scoped to the
+task's operation and the queuing caller's role, so a hook or factory command
+can read the full session or build on demand and write parsed findings, wiki
+pages or task-board items directly to `/api/v1/graphql` and REST (using
+deterministic `Idempotency-Key` headers on retries).
 
 ## The builder
 

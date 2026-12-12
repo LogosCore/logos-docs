@@ -126,6 +126,7 @@ export default defineConfig({
                 { slug: "contracts/task-processing" },
                 { slug: "contracts/task-outsourcing" },
                 { slug: "contracts/factory-commands" },
+                { slug: "contracts/factory-api" },
                 { slug: "contracts/credentials" },
               ],
             },

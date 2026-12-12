@@ -71,6 +71,7 @@ schema](../minion-build/#commands):
 |---|---|
 | `composite` | `true`: the factory's code runs the command's task, with subtasks around its own op, or in its place. |
 | `uses[]` | Required with `composite`: the commands its subtasks may run, by `id`. Each has an `op`, is not `legacy` unless the composite itself is `legacy`, and is on every target and platform the composite is on ([Commands for some platforms](../minion-build/#commands-for-some-platforms)). |
+| `api_scopes[]` | Optional (draft, [Factory API Access](../factory-api/#permission-scopes)). Permission tags granting `factory.compose` a short-lived `api_token` (`lgf_…`) for core's API in the session's operation. |
 
 - **With an `op`**, the command has its own op on the minion, built in and
   numbered as any command's. Its code decides when its own op runs, with
@@ -82,7 +83,7 @@ schema](../minion-build/#commands):
 - **A subtask runs a command's op, never another composite**: composites do
   not nest, and `uses` may name the command itself to run its op again. A
   subtask whose command declares [`preprocess` or
-  `postprocess`](../task-processing/) (a draft) still runs those 1-shot hooks,
+  `postprocess`](../task-processing/) still runs those 1-shot hooks,
   as any task of that command does; a command itself is either composite or
   uses `preprocess`/`postprocess`, never both.
 - **When a command needs no subtasks** — only packing its own inputs or
@@ -215,11 +216,18 @@ Over the control plane: core calls the factory on its `rpc_queue`
 with `factory.compose`, request and reply in the [AMQP
 envelope](../amqp-envelope/).
 
+:::note[Status]
+`operation_id`, `target`, `arch`, `api_token` and `api_scopes` in the unified
+call header below are part of [Factory API Access](../factory-api/) (draft, not
+built yet).
+:::
+
 Request `payload`:
 
 ```json
 {
   "task_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "operation_id": "6a1f3c0e-2d4b-4e8f-9a7c-5b3d1e0f2a9c",
   "session_id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427",
   "build_id": "5b0c4f6e-8a1d-4c2b-9e7f-3d2a1b0c9e8f",
   "seq": 3,
@@ -228,8 +236,10 @@ Request `payload`:
   "command": "archive",
   "args": { "path": "C:\\Users\\alice\\Documents" },
   "actor": { "type": "user", "id": "f140266c-…", "name": "admin" },
+  "target": "windows-exe",
   "platform": "windows/amd64",
   "os": "windows",
+  "arch": "amd64",
   "commands": ["sleep", "exit", "ls", "download", "rm", "archive"],
   "own_op": "ended",
   "subtasks_under_way": 0,
@@ -250,18 +260,19 @@ Request `payload`:
 
 | Field | Meaning |
 |---|---|
-| `task_id`, `session_id`, `build_id` | The task, its session, and the session's build. |
+| `task_id`, `operation_id`, `session_id`, `build_id` | The task, its operation, its session, and the session's build ([Unified task call header](../factory-api/#unified-task-call-header)). |
 | `seq` | The call's number for the task, from 1. |
 | `event` | `start`; `ended`, something the task runs ended (`end`); `timer`, the timer a decision set ran out; `stopped`, an operator stopped the task and what was under way has ended (`ends`). |
-| `deadline` | When core stops waiting for the answer: the call's timeout after it was sent. Its links last until a minute past it. |
+| `deadline` | When core stops waiting for the answer: the call's timeout after it was sent. Its links and `api_token` last until a minute past it. |
 | `command`, `args` | The task's command, and its args by param key, defaults filled in. |
 | `actor` | Who queued the task, as a build's `actor` says who started the build. Absent for a task core queued itself (an action it runs on its own). |
-| `platform`, `os` | The build's platform (`windows/amd64`), and the `os` the session's minion gave in its [`hello`](../minion-messages/sessions/#hello). |
+| `target`, `platform`, `os`, `arch` | The build's target and platform (`windows/amd64`), and the `os` and `arch` the session's minion gave in its [`hello`](../minion-messages/sessions/#hello). |
 | `commands` | The session's build's commands, by `id`: a subtask can run those of them the command uses. |
 | `own_op` | The task's own op: `not_run`, `out` or `ended`. Absent for a command with no `op`. |
 | `subtasks_under_way`, `subtasks_ended` | Its subtasks not ended yet (queued, sent, running, or waiting in the task), and those ended so far. |
 | `ctx` | As the factory's decisions left it, base64. Absent while there is none. |
 | `upload_url` | Where the factory may put a file for the task ([Files](#files)). |
+| `api_token`, `api_scopes` | Present when the command declares [`api_scopes`](../factory-api/#declaring-api_scopes) and at least one scope is granted: a short-lived `lgf_…` bearer token for core's API in `operation_id`, and the effective scopes it grants. |
 | `end` | What ended, below. |
 | `ends` | On `stopped`: every end the factory had not heard of, in order, each as `end`. |
 
