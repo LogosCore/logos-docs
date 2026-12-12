@@ -1151,12 +1151,26 @@ An artifact is kept until an operator deletes it (the build record stays) or
 the operation is deleted, which deletes its builds, artifacts, build files and
 minions, and cancels its unfinished builds.
 
+An operator can also **turn off new sessions** on a build, whatever its state,
+without deleting the build record, its artifact, or its logs. While turned off,
+core refuses new sessions from that build: `stage` and `hello` requests that
+would open a new session are unanswered as unopened, and bind targets without
+an open session are refused without dialing. Sessions that are already open
+keep running (including an already-open persisted session re-claimed on host
+restart) and keep their factory commands. Turning new sessions back on lets
+waiting minions open sessions on their next retry.
+
 An operator can also **delete a build**, whatever its state. An unfinished
 build is cancelled first, on its factory too. The build record, its artifact
 and the minion it made are removed for good; the operation's build files stay,
 and become deletable once no build refers to them. A minion of a deleted build
-that is already out can no longer open a session: core no longer has its
-keys. An artifact holds the minion's keys, so only operators download it,
+that is already out can no longer open a new session: core no longer has its
+keys. Sessions that are already open keep running — each session snapshots its
+build's schema, commands, and fallback connections when it opens (or is
+claimed), so minion commands, composite commands, delegation, and connections
+keep working; only [factory commands](../factory-commands/) (which pass the
+build's request to the factory) are no longer offered once the build is gone.
+An artifact holds the minion's keys, so only operators download it,
 always as an attachment.
 
 ## Who can do what
@@ -1164,8 +1178,8 @@ always as an attachment.
 | Who | Can |
 |---|---|
 | Viewer of the operation | see its builds, build records, minions and build files |
-| Operator or admin of the operation | also upload build files and delete ones no build refers to, build, cancel builds, download artifacts and delete them, delete builds |
-| Agent key | through [MCP](../../guides/agents-and-mcp/) alone, never GraphQL: as a viewer, read; with a key that allows writes, as an operator, the rest: upload build files, build (from an earlier build too), cancel, describe, delete builds and their artifacts, download artifacts |
+| Operator or admin of the operation | also upload build files and delete ones no build refers to, build, cancel builds, turn new sessions on or off, download artifacts and delete them, delete builds |
+| Agent key | through [MCP](../../guides/agents-and-mcp/) alone, never GraphQL: as a viewer, read; with a key that allows writes, as an operator, the rest: upload build files, build (from an earlier build too), cancel, describe, turn new sessions on or off, delete builds and their artifacts, download artifacts |
 
 App admins can do everything in every operation, and in the Public operation
 every signed-in user counts as an operator.

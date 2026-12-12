@@ -39,7 +39,11 @@ id. The session then keeps the build's own keys:
   build id: its `hello` opens the session, and the rest of the answer is
   taken under that session, as any later answer is.
 - **A build's own keys stay valid** after staging: the same build may run as
-  several processes, on one host or several, and each stages on its own.
+  several processes, on one host or several, and each stages on its own —
+  unless an operator turns off **Allow new sessions** on the build, in which
+  case core answers `stage` and `hello` attempts that would open a new session
+  as unopened (while already-open sessions, including re-claiming an
+  already-open persisted session, keep working).
 
 ### Stage
 
@@ -358,7 +362,9 @@ How a claim works:
    ran end, unless it acks them.
 3. A claim core does not honour (the session closed, of another build, or
    unknown) **opens a new session** instead, as a `hello` without `sid` does:
-   the minion works, and `hello_response` says which session it got.
+   the minion works, and `hello_response` says which session it got (unless new
+   sessions are turned off on the build, in which case core refuses to open a
+   new session).
 4. **One holder at a time; the newest claim wins.** The process that held the
    session before still opens its next message with the keys it has: core
    keeps a session's last 4 replaced keys for 30 days. It answers, sealed,

@@ -63,10 +63,14 @@ schema](../minion-build/#the-build-schema), in a list of their own:
 | `params[]` | What a task of it takes: field specs as in a [management action](../module-management/), `file` ([task files](../task-results-and-actions/#task-files)) and [credentials](../credentials/) among them, as a command's: one `file` at most, no `stream` (a stream feeds a minion's task), and no `num`, since nothing of it goes to a minion. |
 | `result` | Optional. What its task's `data` is: one of core's [results](../task-results-and-actions/), its shape and view. Without one, the `data` shows as raw JSON. |
 
-- **Every session of the factory kind's builds has it**: the factory
-  commands of the kind's latest schema (the one core checks new builds
-  against), whatever the build's target, commands and schema version. Core
-  runs one on an instance whose schema declares it.
+- **Every session of the factory kind's builds has it** while its build
+  record exists: the factory commands of the kind's latest schema (the one
+  core checks new builds against), whatever the build's target, commands and
+  schema version. Core runs one on an instance whose schema declares it.
+  Because a factory command hands the factory the build's record and
+  `request`, a session whose build has been deleted omits factory commands
+  from its command list (while its minion commands, composite commands and
+  connections keep working).
 - **One id, one command.** The latest schema refuses a factory command
   whose `id` one of its commands has, legacy ones included. A session's
   commands are those of the schema its build was built with
