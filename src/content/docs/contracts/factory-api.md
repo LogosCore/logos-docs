@@ -2,10 +2,6 @@
 title: "Factory API Access"
 ---
 
-:::caution[Draft]
-An agreed design, not built yet.
-:::
-
 A factory's task code — [`preprocess` and `postprocess`](../task-processing/),
 a [`composite`](../task-outsourcing/) command, or a
 [`factory_command`](../factory-commands/) — may read more of the task's
@@ -148,7 +144,9 @@ confined to `session_id` and `build_id`):
 | `timeline:read` | Timeline | Read timeline buckets and events of `operation_id`. | `timeline` |
 | `timeline:write` | Timeline | Record custom timeline events in `operation_id`. Implies `timeline:read`. | `createTimelineEvent` |
 | `files:read` | Operation & minion files | List and download kept operation files (`operation_files`, file groups) and completed `minion_files` (including printable strings) in `operation_id`. | `fileGroups`, `operationFiles`, `operationFile`, `minionFiles`, `minionFileStrings`, `GET /api/v1/operation-files/:id`, `GET /api/v1/minion-files/:id` |
-| `files:write` | Operation files | Upload kept files into `operation_id`'s file groups. Implies `files:read`. No file or group deletion, and no distribution strategy changes. | `createOperationFile`, `POST /api/v1/operation-files` |
+| `files:write` | Operation files | Upload kept files into `operation_id`'s file groups (creating a group on upload), rename groups/files, and move files between groups. Implies `files:read`. No file or group deletion. | `renameOperationFileGroup`, `renameOperationFile`, `moveOperationFile`, `POST /api/v1/operation-files` |
+| `distribution:read` | File distribution | List distributing channel instances (`distributionChannels`), a file group's distribution strategies (`distributionStrategies`), and delivery records/facets in `operation_id`. | `distributionChannels`, `distributionStrategies`, `distributionRecords`, `distributionRecordFacets` |
+| `distribution:write` | File distribution | Create, update, attach/remove files on, and delete file distribution strategies in `operation_id` (e.g. hosting a compiled payload over HTTP with `availableDownloads` / `expiresAt`, and tearing it down in `postprocess`). Implies `distribution:read`. | `createDistributionStrategy`, `updateDistributionStrategy`, `addDistributionStrategyFiles`, `removeDistributionStrategyFiles`, `deleteDistributionStrategy` |
 
 ### Never granted to a task token
 
@@ -167,8 +165,7 @@ holds, a task token (`lgf_…`) is **always refused (`FORBIDDEN`)** on:
 - **Destructive deletes** — `deleteHost`, `deleteHosts`, `deleteCredential`,
   `deleteCredentials`, `deleteHash`, `deleteTask`, `deleteTasks`,
   `deleteWikiDocument`, `deleteOperationFile`, `deleteBuild`, `deleteMinionSession`.
-- **Builds, channel endpoints and distributions** — creating or modifying
-  builds, endpoints or file distribution strategies.
+- **Builds and channel endpoints** — creating or modifying builds or channel endpoints.
 - **Users, keys, modules, storage and GraphQL subscriptions** — `@sessionOnly`
   fields, personal API keys, agent keys, module management/logs, storage
   administration, and `/api/v1/graphql/ws`.
