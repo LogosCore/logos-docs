@@ -79,8 +79,10 @@ a build still running on an instance that is no longer registered.
 Then each type does its own job: a channel relays minion traffic to core over
 the sync call, the control link and connection sockets
 ([Writing a Channel](../guides/writing-a-channel/)), and a factory serves
-`factory.build` and `factory.build.cancel` on its inbox and reports progress
-and results to core ([Writing a Factory](../guides/writing-a-factory/)).
+`factory.build`, `factory.build.cancel`, `factory.compose`, `factory.command`
+and `factory.command.cancel` on its inbox (plus `codeclink` when it translates
+a codec) and reports build progress, logs and results and factory command
+output and results to core ([Writing a Factory](../guides/writing-a-factory/)).
 
 ## With the Go SDKs
 
@@ -91,24 +93,25 @@ it. They are layered by module type:
 |---|---|---|
 | `logos-golang-module-core` | every module type | The control plane: session, lifecycle, management, log tail, logging. |
 | `logos-golang-channel-core` (v3) | channels | `channel.Run` (the session as a channel, with the [connection schema](../contracts/minion-connection/), and a `distribution.Distributor` when it [distributes files](../contracts/file-distribution/)) and the data-plane clients: `syncclient` (the sync call), `connclient` (connection sockets) and `linkclient` (the control link, which the module starts itself). See [Writing a Channel](../guides/writing-a-channel/). |
-| `logos-golang-factory-core` | factories | `factory.Run` (the session as a factory, declaring the [build schema](../contracts/minion-build/) and serving its builds), the `Builder` and `Job` a factory builds with, and `factorytest` to run a builder in its tests. It adds a [builds section](../contracts/minion-build/#managing-a-factory) to the factory's management. See [Writing a Factory](../guides/writing-a-factory/). |
+| `logos-golang-factory-core` | factories | `factory.Run` (the session as a factory, declaring the [build schema](../contracts/minion-build/) and optional `dev` flag, serving builds, [composite commands](../contracts/task-outsourcing/) via `Composer` and [factory commands](../contracts/factory-commands/) via `FactoryCommand`), `Builder` and `Job`, `pkg/codeclink` (`Codec` over the factory link), and `factorytest` (`Run`, `Build`, `Compose`, `Command`, `NewCore`). It adds a [builds section](../contracts/minion-build/#managing-a-factory) to the factory's management. See [Writing a Factory](../guides/writing-a-factory/). |
 
 The module-core packages:
 
 | Package | Gives you |
 |---|---|
-| `pkg/module` | `module.Run`: the whole session — connect, inbox, register, heartbeat, deregister, reconnect with back-off (1 s doubling to 30 s; an instance an operator [blocked](../contracts/module-lifecycle/#operators) asks again every 30 s and logs why), session events logged through `slog`. `Config.Handlers` adds a module type's own operations to the inbox, and `Config.Core` lets the module call core itself. |
+| `pkg/module` | `module.Run`: the whole session — connect (`module.BrokerURL`), inbox, register, heartbeat, deregister, reconnect with back-off (1 s doubling to 30 s, 5 s when core's queue is not declared yet; an instance an operator [blocked](../contracts/module-lifecycle/#operators) asks again every 30 s and logs why), session events logged through `slog`. `Config.Handlers` adds a module type's own operations to the inbox, and `Config.Core` lets the module call core itself. |
 | `pkg/mgmt` | `mgmt.Server`: validates your manifest, serves `mgmt.config.apply` / `action.invoke` / `state.get` (validation, stale revisions, `restart` handling, action timeouts and dedupe, secret redaction), and refuses an action whose [conditions](../contracts/module-management/#action-conditions) do not hold (`action_unavailable`). `mgmt.Router` serves the inbox: management next to a module type's operations. `Server.Extend` lets a type SDK add a section of its own to a module's manifest. |
 | `pkg/logstream` | `logstream.Hub`: the [live log tail](../contracts/module-logs/) — recent-record buffer, leased streams, rate limit, publishing. |
 | `pkg/logging` | `logging.New`: an `slog` logger writing JSON (or text) at a managed level, teed into the hub; `logging.Headers` for HTTP request headers. |
-| `pkg/lifecycle` | The register / heartbeat / deregister client that `module.Run` drives. `Identity` carries what the module says about itself, including an optional [icon](../contracts/module-lifecycle/#moduleregister) and its light-theme drawing. `WithRegisterField` adds what a module type declares at registration. `CoreClient` calls core over the current session; an error reply comes back as a `coreerrors.Error` with core's code. |
+| `pkg/lifecycle` | The register / heartbeat / deregister client that `module.Run` drives. `Identity` carries what the module says about itself, including an optional [icon](../contracts/module-lifecycle/#moduleregister) and its light-theme drawing; `LinkSecret` holds the secret core issued at registration for HTTP/WebSocket module links. `WithRegisterField` adds what a module type declares at registration. `CoreClient` calls core over the current session; an error reply comes back as a `coreerrors.Error` with core's code. |
+| `pkg/coretls` | `coretls.Client` and `coretls.FromEnv`: TLS trust for a module's HTTP and WebSocket connections to core (`LOGOS_CORE_CA_FILE`, `LOGOS_CORE_CERT_SHA256`, `LOGOS_CORE_TLS_INSECURE`). |
 | `pkg/errors` | `coreerrors.Error`: a code and a message. A `Config.Handlers` operation that returns `coreerrors.New(protocol.CodeBusy, …)` replies with that code; any other error replies `internal_error`. |
 
 A channel calls `channel.Run` from channel-core instead of `module.Run`. It sets
 module_type `channel` and declares `Config.Connection` at registration. A
 factory calls `factory.Run` from factory-core: module_type `factory`, its build
-schema declared under `build`, `factory.build` / `factory.build.cancel`
-served on the inbox, and the builds section added to its management.
+schema declared under `build`, builds, composites, factory commands and
+`codeclink` served, and the builds section added to its management.
 
 `Logs` is served only together with `Management`: a module that core does not
 manage cannot be tailed either. A factory passes its own `Management` and
@@ -220,9 +223,11 @@ depends on what a module *is* belongs in the module:
   knows what pausing means for its transport. module-core and channel-core
   never add actions or properties of their own. factory-core's builds section
   is the one exception, since only the SDK runs the builds.
-- **Deregister last.** The control-plane session gets a context of its own and
-  is stopped after the data plane has drained, because core gates sync traffic
-  on registration.
+- **Deregister last.** A channel gives its control-plane session a context of
+  its own and stops it after the data plane has drained, because core gates
+  sync traffic on registration (`factory.Run` handles pre-deregister draining
+  internally within `ShutdownGrace`, so a factory hands it its signal context
+  directly).
 - **Logs are structured at the source.** Modules log with `slog`; JSON on
   stderr for aggregators, and the same records — structure intact — for core's
   live tail.

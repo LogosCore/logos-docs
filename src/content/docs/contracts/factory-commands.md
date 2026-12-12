@@ -18,8 +18,8 @@ and everything core keeps of the session and of its build
 
 | Commands | Who runs them | Which sessions have them |
 |---|---|---|
-| A build's [commands](../minion-build/#commands) | the minion | the sessions of the builds that picked them |
-| Core's own (`help`, `max_tasks`, `connect`, `disconnect`) | core | every session (`connect` and `disconnect`: a `bind-persistent` one's) |
+| A build's [commands](../minion-build/#commands) | the minion (with optional factory [`preprocess` / `postprocess`](../task-processing/) or [`composite`](../task-outsourcing/) subtasks) | the sessions of the builds that picked them |
+| Core's own (`help`, `rehello`, `max_tasks`, `connect`, `disconnect`) | core | every session (`max_tasks`: when the factory schema declares `max_tasks`; `connect` and `disconnect`: `bind-persistent`) |
 | Factory commands | the factory | every session of every build the factory made |
 
 ```mermaid
@@ -213,15 +213,17 @@ record of it, and the build request the factory got for it. Request
 |---|---|
 | `task_id` | The task. |
 | `command`, `args` | The task's command, and its args by param key, defaults filled in: a `file` param's arg is the file's id, a credential param's the credential's (a credential list's, their ids). |
-| `actor` | Who queued the task, as a build's `actor` says who started the build. |
+| `actor` | Who queued the task, as a build's `actor` says who started the build; absent for a task core queued itself. |
 | `session` | The session, as core keeps it ([The session](#the-session)). |
 | `build` | Its build: core's record, and the request the factory got ([The build](#the-build)). |
-| `files` | The files the args name, by id: each its `id`, `name`, `size`, `sha256` and a `url` to fetch it whole. |
+| `files` | The files the args name, by id: each its `id`, `name`, `size`, `sha256`, optional `media_type`, and a `url` to fetch it whole. |
 | `credentials` | The credentials the args name, by id, with their secrets ([Credentials](../credentials/)). |
 | `upload_url` | Where the factory puts a file for the task: a `PUT` of the whole, as [a composite's code does](../task-outsourcing/#files). |
 
 A field core has no value for is absent. Links are paths on core's
-address, signed for a day, and good only while the task runs.
+address (`?expires=<unix>&sig=<hex>`, shortened to `?sig=…` above), signed for
+a day, and good only while the task runs on the instance that accepted it
+(409 before acceptance or after the task ends).
 
 Reply `payload`: `{ "task_id": "…", "accepted": true }`. A repeated call for
 a task the instance already accepted is accepted again, and never runs it
@@ -316,10 +318,12 @@ Request `payload`:
   ([Results](../minion-messages/tasks-and-results/#results)); an `ok` one
   has no `err`. Or `failed`: the factory could not run it, `err` says why,
   and nothing comes with it: no `exit`, data or files.
-- `data` is inline when its JSON is 16 KiB or less; larger, a file the
-  factory put (`data_file`, its id). Core checks it against the command's
-  `result` as it checks a result part's: data that does not fit is kept, and
-  flagged.
+- `data` is a JSON object, inline when 16 KiB or less; larger, a file the
+  factory put (`data_file`, its id). Output and CBOR-encoded `data` share a
+  task's 4 MiB budget (`MaxMinionTaskOutput`; `data` past what remains after
+  output is dropped and marked `dataTruncated`). Core checks it against the
+  command's `result` as it checks a result part's: data that does not fit is
+  kept, and flagged.
 - `files` are the ids of the files the factory put that are the task's own
   (a decoded document, a report), each once: core keeps them as it keeps a
   file a minion sent, and the task lists them, oldest first (its `files` in
@@ -361,8 +365,10 @@ no other build's go to one:
   as a minion's task waits for its minion.
 - **The instance that takes it runs it to its end.** A task under way on an
   instance no longer registered (deregistered, declared dead or blocked)
-  ends failed, as a build does (`factory_lost`), and an instance that stops
-  cleanly reports its tasks failed first (`shutdown`).
+  ends `failed` (`"factory instance <id> stopped while it ran the task"`), and
+  an instance that stops cleanly reports its tasks `failed` first (`"the
+  factory stopped during the task"`); unlike a build, a task carries no error
+  `code` field beside `err`.
 - **Draining** an instance stops its new tasks, not those it runs.
 
 ## A factory's code
@@ -377,16 +383,18 @@ the factory's queue beside `factory.build`:
   the schema (`ValidateFor`: one that does not fit is `validation_failed`);
   past `MaxConcurrentCommands` (4 by default), while the instance drains and
   while it stops, it is answered `busy`. A task sent again is accepted again
-  and never run twice; one cancelled before it came is accepted and never
-  run.
-- **`Run` gets a context** that ends when the task is stopped, when core no
-  longer waits for it (`not_found` to a report), or when the factory stops.
-  It returns a `CommandResult` (`OK`, `Err`, `Exit`, `Data`, `Files`), which
-  is a task done; an error, or a panic, fails the task with its message.
-- **Its output goes as it is written.** `CommandTask.Out` is sent in reports
-  of 16 KiB at most, a quarter of a second apart at most, 4 MiB in all (what
-  core keeps); while nothing is printed, an empty report every minute says
-  the task still runs. The last of it goes before the result.
+  and never run twice (finished and pre-cancelled task ids are remembered for
+  an hour); one cancelled before it came is accepted and never run.
+- **`Run` gets a context** (`FactoryCommandFunc` adapts a function) that ends
+  when the task is stopped, when core no longer waits for it (`not_found` to a
+  report), or when the factory stops. It returns a `CommandResult` (`OK`,
+  `Err`, `Exit`, `Data`, `Files`), which records the task `done`; returning a
+  non-nil error, or panicking, ends the task `failed` with its message.
+- **Its output goes as it is written.** `CommandTask.Out()` (an `io.Writer`,
+  alongside `Printf`) is sent in reports of 16 KiB at most, a quarter of a
+  second apart at most, 4 MiB in all (what core keeps); while nothing is
+  printed, an empty report every minute says the task still runs. The last of
+  it flushes (up to 10 s) before the result.
 - **Never an invalid result**: factory-core checks it as core does, and
   fails the task saying why instead. Data past 16 KiB it puts as a file for
   the task. It sends the result until core answers.
@@ -471,10 +479,16 @@ func (w whois) Run(ctx context.Context, t *factory.CommandTask) (factory.Command
 | `BuildSchema.FactoryCommands`, `FactoryCommand` | The declaration. `ValidateBuildSchema` checks it: an id of its own among the schema's commands and factory commands, none of core's, a known `result`, and params as a command's with no `num` and no stream, one file at most |
 | `BuildSchema.FactoryCommand`, `.SessionFactoryCommands`, `FactoryCommand.Args` | One by id; a session's, but those its build's own commands come before; a task's args checked, defaults filled in |
 | `TypeFactoryCommand`, `FactoryCommandRequest`, `FactoryCommandReply` | The call and its reply: `Validate`, and `ValidateFor` against the factory's schema (its command, its args, the files and credentials they name) |
-| `SessionRecord`, `BuildRecord` | The session and the build the call carries, each with `Validate`; `BuildRecord.ReadRequest` reads its `factory.build` request |
-| `TypeFactoryCommandOutput`, `FactoryCommandOutput`, `TypeFactoryCommandResult`, `FactoryCommandResult` | The reports, their replies, and `Validate` |
-| `TypeFactoryCommandCancel`, `FactoryCommandCancelRequest`, `FactoryCommandCancelReply` | The stop |
-| `MaxFactoryCommandOut`, `MaxFactoryCommandInline`, `MaxFactoryCommandFiles`, `FactoryCommandNoReport` | The limits above |
+| `SessionRecord` (`SessionHello`, `SessionIdentity`, `SessionPeer`, `SessionVia`, `SessionSleep`, `SessionConnChange`, `SessionConnection`, `SessionRestart`), `BuildRecord` (`BuildRecordErrorCode`, `BuildRecordArtifact`) | The session and the build the call carries, each with `Validate`; `BuildRecord.ReadRequest` reads its `factory.build` request |
+| `TypeFactoryCommandOutput`, `FactoryCommandOutput`, `FactoryCommandOutputReply`, `TypeFactoryCommandResult`, `FactoryCommandResult`, `FactoryCommandResultReply` | The reports (`Validate`) and their replies |
+| `TypeFactoryCommandCancel`, `FactoryCommandCancelRequest`, `FactoryCommandCancelReply` | The stop (`FactoryCommandCancelRequest.Validate`) and its reply |
+| `MaxFactoryCommandOut`, `MaxFactoryCommandInline`, `MaxFactoryCommandFiles`, `FactoryCommandNoReport`, `MaxComposeText` | The limits above (`MaxComposeText` bounds `FactoryCommandResult.Err`) |
+
+In GraphQL, `BuildSchema.factoryCommands` and `BuildCommand.factory` mark
+factory commands, a running task's state is `FACTORY` with
+`MinionTask.factory` (`module`, `instance`, `acceptedAt`, `reportAt`,
+`waiting`, `waitingSince`, `resultAt`), and in MCP `list_session_commands`
+includes them with `byFactory: true`.
 
 ## Design notes
 

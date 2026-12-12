@@ -23,19 +23,20 @@ tests run alike.
 | A channel's connection schema | each kind's fields (an endpoint's settings), each bind kind's target fields | [Minion Connection Schema](../minion-connection/#the-schema) |
 | A factory's build schema | the build's fields, its connection parameters per channel and kind | [Minion Build](../minion-build/#the-build-schema) |
 | A factory's commands | each command's params: a task's args | [Minion Build](../minion-build/#commands) |
+| A factory's factory commands | each factory command's params (no `num`, no `stream`) | [Factory Commands](../factory-commands/#a-factory-command) |
 
 ## The field description
 
 | Field | Meaning |
 |---|---|
 | `key` | Identifier, `^[a-z][a-z0-9_]{0,62}$`, unique within its list. |
-| `num` | The field's number on the wire, 1 to 65535: required of a command's params, a build's fields and connection parameters, and a connection schema's fields, which a minion reads by number; refused for a module's own fields. A number stays its field's: a new field takes one never used, and a removed field's is not given again ([Field numbers](../minion-connection/#field-numbers)). |
+| `num` | The field's number on the wire, 1 to 65535: required of a build's fields and connection parameters, a connection schema's fields, and any command param sent to a minion, which a minion reads by number; refused for a module's own fields, for `factory_commands` params, for a `composite` command with no `op` of its own, for params core adds to a command of its [action](../task-results-and-actions/), and for `params` paired with `wire_params`. A number stays its field's: a new field takes one never used, and a removed field's is not given again ([Field numbers](../minion-connection/#field-numbers)). |
 | `type` | One of the [types](#types). |
 | `label`, `description` | Shown in the UI. Up to 120 and 1000 bytes. |
 | `group`, `order`, `unit`, `placeholder` | UI hints only. |
 | `format` | For `string`, `secret` and `int`: what the value is, so the UI can offer a helper ([Formats](#formats)). For `structured`, what the value is, checked by core. |
-| `required` | A value must be present (and, for strings, non-empty; for a `string_list` or `string_map`, no empty item or value; for an `enum_list`, at least one option). |
-| `default` | The value when none is given. Must satisfy the field's own constraints. None for `file`, `stream`, `credential` and `credential_list` (what they name belongs to an operation); not to be set for `secret`: core does not check it, and never shows one. Where core fills it in, and where it only pre-fills a form, is the place's: [Defaults](#defaults). |
+| `required` | A value must be present (and, for strings, non-empty; for a `string_list` or `string_map`, no empty item or value; for an `enum_list` or `credential_list`, at least one item). |
+| `default` | The value when none is given. Must satisfy the field's own constraints. None for `file`, `stream`, `credential` and `credential_list` (what they name belongs to an operation); in module management, not to be set for `secret`, which is write-only there (in build, connection and command schemas a `secret` is operation data and its default is checked as a `string`'s). Where core fills it in, and where it only pre-fills a form, is the place's: [Defaults](#defaults). |
 | `min`, `max` | Numbers for `int` / `number` / `bytes`, duration strings for `duration`, RFC 3339 timestamps for `datetime`. |
 | `pattern`, `max_length` | For string-like types (each item of a `string_list`, each value of a `string_map`). `pattern` is a Go (RE2) regular expression, unanchored: anchor it with `^…$` to match the whole value. |
 | `key_pattern` | For `string_map`: what every key must match. |
@@ -43,7 +44,7 @@ tests run alike.
 | `options` | For `enum` and `enum_list`: 1 to 64, each a `value`, optional `label` and `description` (shown under the label in the option list). |
 | `accept` | For `file`: up to 32 extensions (`.ico`) or media types (`image/x-icon`, `image/*`), any file when empty. For `credential` and `credential_list`: the credential types taken. |
 | `max_size` | For `file`: the largest file, in bytes. For `structured`: the largest value, in bytes of its CBOR form. |
-| `when` | An action's or a command's param, and a connection schema's field ([Fields that depend on another](../minion-connection/#fields-that-depend-on-another)): it applies while another field of the same form, an `enum` with no `when` of its own, holds one of `values`: `{"key": "front", "values": ["forward"]}`. The UI shows it only then, and leaves it out of what it sends; one given otherwise is refused, it takes no default, and a `required` one is required only while it applies. A command's may name a param core adds to its [action](../task-results-and-actions/). A connection schema's names a field of its own list, a kind's fields or its target's, and the enum counts with its default when it has no value. Refused anywhere else: a property, a build's field, a connection parameter. |
+| `when` | An action's or a command's param, and a connection schema's field ([Fields that depend on another](../minion-connection/#fields-that-depend-on-another)): it applies while another field of the same form, an `enum` with no `when` of its own, holds one of `values`: `{"key": "front", "values": ["forward"]}`. The UI shows it only then, and leaves it out of what it sends; one given otherwise is refused, its default is not filled in when `when` does not hold, and a `required` one is required only while it applies. A command's may name a param core adds to its [action](../task-results-and-actions/). A connection schema's names a field of its own list, a kind's fields or its target's, and the enum counts with its default when it has no value. Refused anywhere else: a property, a build's field, a connection parameter. |
 | `advanced` | An action's or a command's param only: one seldom changed. The UI shows it under More options, folded until opened or until it has a problem to show. Refused anywhere else. |
 | `platforms` | A build's field only: the platforms (`os/arch`, either half `any`) of the builds it applies to ([Fields for some platforms](../minion-build/#fields-for-some-platforms)). Refused anywhere else. |
 
@@ -64,16 +65,16 @@ config](../minion-build/#the-minion-config)'s values, the same way).
 | `duration` | string, Go syntax, e.g. `"30s"` | `min`, `max` as durations | unsigned integer, milliseconds |
 | `bytes` | integer | not negative; `min`, `max` | integer, a byte count |
 | `url` | string | absolute URL (scheme and host) | text |
-| `secret` | string | write-only: never returned by core or by the module | text |
+| `secret` | string | `pattern`, `max_length`; in module management, write-only (never returned by core or the module); in builds, endpoints, targets and tasks, operation data kept and returned by core | text |
 | `string_list` | array of strings | each item as a `string`; `max_items` | array of text |
 | `string_map` | object of string keys to string values | keys non-empty and matching `key_pattern`; each value as a `string`; `max_items`; key order not kept | map of text to text |
 | `datetime` | string, RFC 3339, e.g. `"2027-01-31T00:00:00Z"` | `min`, `max` as RFC 3339 | integer, unix seconds |
 | `enum_list` | array of option values | each one of `options[].value`, no repeats; `max_items`; `required` means at least one | array of text |
 | `file` | string: a file's id | `accept`, `max_size`; no `default` | a command's: `file-offer`, the [file core sends](../minion-messages/file-transfers/#core-sending-a-file) for the task. A build field's: not in the minion config (the factory handles the file) |
-| `stream` | string: the file's name | no `default`, no rules of a file's | `file-offer`, the [file core streams](../minion-messages/file-transfers/#streaming-a-file-to-a-minion) for the task |
-| `credential` | string: a credential's id | `accept` | the [credential](../credentials/#what-a-module-gets) itself, in place of the id |
-| `credential_list` | array of credential ids, in the operator's order | `accept`, `max_items` | array of credentials |
-| `structured` (draft) | any JSON value but `null` | `format`, `max_size` (at most 64 KiB); 12 levels deep at most | the value's CBOR form ([Structured values](../minion-build/#structured-values)) |
+| `stream` | string: a plain file name (1 to 255 bytes, no `/` or `\`) | no `default`, no rules of a file's; refused on no-`op` composites and `factory_commands` | `file-offer`, the [file core streams](../minion-messages/file-transfers/#streaming-a-file-to-a-minion) for the task |
+| `credential` | string: a credential's id | `accept`; no `default` | the [credential](../credentials/#what-a-module-gets) itself, in place of the id |
+| `credential_list` | array of credential ids, in the operator's order | `accept`, `max_items` (16 at most), no repeats; `required` means at least one | array of credentials |
+| `structured` | any JSON value but `null` | `format`, `max_size` (1 to 64 KiB); 12 levels deep at most | the value's CBOR form ([Structured values](../minion-build/#structured-values)) |
 
 A module reads a value in either form with the protocol package's functions:
 `protocol.ArgString`, `ArgInt`, `ArgBool`, `ArgNumber`, `ArgDuration`,
@@ -96,8 +97,8 @@ not take is refused.
 | `string`, `int`, `number`, `bool`, `enum`, `duration`, `bytes`, `url`, `secret`, `string_list`, `string_map`, `datetime`, `enum_list` | ✓ | ✓ | ✓ | ✓ |
 | `credential`, `credential_list` | — | ✓ | ✓ | ✓ |
 | `file` | — | — | ✓ (a [build file](../minion-build/#build-files)) | ✓ (a [task file](../task-results-and-actions/#task-files)) |
-| `stream` | — | — | — | ✓ |
-| `structured` (draft) | — | — | — | ✓ |
+| `stream` | — | — | — | ✓ (commands with an `op` only) |
+| `structured` | — | — | — | ✓ (and `factory_commands` params) |
 
 - **Credentials** belong to an operation: a module's own settings are no
   operation's, so management refuses them ([Credentials](../credentials/#credential-fields)).
@@ -132,9 +133,11 @@ and a format the UI does not know is ignored.
 | `connection` | `int` | One of a minion's connections, by its place from 1: a command's param, such as [`switch_connection`](../task-results-and-actions/#switch_connection)'s `conn`. A session's command form picks it from the session's connections (each its place, channel, kind and address), and its console takes its place. |
 
 A `structured` value's `format` is another thing: core checks the value
-against it, and `connection` (a connection for the minion, sent in its
-numbered form; picked from the session's in the command form, then edited
-as JSON) is the one so far ([Structured values](../minion-build/#structured-values)).
+against it, and `connection` (a connection for the minion, without `name` or
+credentials, sent in its numbered form; edited in the command form as a full
+connection form fillable from a session connection or a saved endpoint, with an
+**Edit as JSON** toggle) is the one so far ([Structured
+values](../minion-build/#structured-values)).
 
 ## Design notes
 

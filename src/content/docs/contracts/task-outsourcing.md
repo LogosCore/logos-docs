@@ -70,7 +70,7 @@ schema](../minion-build/#commands):
 | Field | Meaning |
 |---|---|
 | `composite` | `true`: the factory's code runs the command's task, with subtasks around its own op, or in its place. |
-| `uses[]` | Required with `composite`: the commands its subtasks may run, by `id`. Each has an `op`, and is on every target and platform the command is on ([Commands for some platforms](../minion-build/#commands-for-some-platforms)). |
+| `uses[]` | Required with `composite`: the commands its subtasks may run, by `id`. Each has an `op`, is not `legacy` unless the composite itself is `legacy`, and is on every target and platform the composite is on ([Commands for some platforms](../minion-build/#commands-for-some-platforms)). |
 
 - **With an `op`**, the command has its own op on the minion, built in and
   numbered as any command's. Its code decides when its own op runs, with
@@ -79,12 +79,20 @@ schema](../minion-build/#commands):
   goes to the minion, its params have no `num` and no `stream`, and its
   `result` is what it finishes with: its own data, or a subtask's result
   ([Decisions](#decisions)).
-- **A subtask runs a command's op alone, never its code**: composites do
-  not nest. So `uses` may name the command itself, to run its op again.
+- **A subtask runs a command's op, never another composite**: composites do
+  not nest, and `uses` may name the command itself to run its op again. A
+  subtask whose command declares [`preprocess` or
+  `postprocess`](../task-processing/) (a draft) still runs those 1-shot hooks,
+  as any task of that command does; a command itself is either composite or
+  uses `preprocess`/`postprocess`, never both.
+- **When a command needs no subtasks** — only packing its own inputs or
+  decoding its own minion result — [`preprocess` and
+  `postprocess`](../task-processing/) do that directly on a single command,
+  including replacing what the minion returned.
 - **The rest as any command's**: `label`, `description`, `targets`,
-  `default`, `required`, `params` (a `file` or `stream` param included),
-  `kinds` and `action`. No `opens` or `serves`: a composite is no tunnel and
-  no delegate.
+  `platforms`, `default`, `required`, `legacy`, `params` (a `file` or `stream`
+  param included), `result`, `kinds` and `action`. No `opens` or `serves`: a
+  composite is no tunnel and no delegate.
 - **An action runs it as any command with that action** ([Running an
   action](../task-results-and-actions/#running-an-action)), any action but a
   tunnel's or a delegate's. Its `result` is the action's, as such a
@@ -92,12 +100,16 @@ schema](../minion-build/#commands):
   result.
 - **Picking a composite command picks what it uses**, as a target's
   required commands are: the factory builds those in. One with no op of its
-  own builds nothing: a session has it when its build has every command it
-  uses, so it works over minions already built.
+  own builds nothing: a session gets those of the factory kind's **latest**
+  schema (unless the build is pinned to a development instance, or already has
+  an op-bearing command with that `id`) whenever the build has every command it
+  uses, so adding, changing or removing an op-less composite reaches minions
+  already deployed without a new build or schema `version`.
 - **Changing a composite's code needs no new minion**: the code is the
-  factory's. Each call names the session's build's commands (`commands`),
-  and a subtask whose command the build lacks ends refused: the code decides
-  what follows.
+  factory's, and composite commands keep working on open sessions even after
+  their build record has been deleted (using the session's build snapshot).
+  Each call names the session's build's commands (`commands`), and a subtask
+  whose command the build lacks ends refused: the code decides what follows.
 - **A schema with a composite command needs a factory that runs it**:
   factory-core refuses one given no `Composer`, as it refuses a codec of the
   factory's own given no `Codec`.
@@ -107,7 +119,7 @@ schema](../minion-build/#commands):
 1. **Queued** as any task: by an operator in the session's console, the
    web app or the APIs. Core checks its args, fills in defaults, and takes
    the [task files](../task-results-and-actions/#task-files) it names.
-2. **Started**: core calls the factory with the command and its args
+2. **Started** (`COMPOSING`): core calls the factory with the command and its args
    (`start`). The task waits in core for what its code decides, and takes
    none of the minion's room ([Max
    tasks](../minion-messages/tasks-and-results/#max-tasks)) while it does.
@@ -124,14 +136,19 @@ schema](../minion-build/#commands):
    and is no task of the session: the factory hears of it as a subtask that
    ended refused, saying why.
 5. **Its own op**, when a decision says so: core sends the task itself to
-   the minion, as any task, with the args the decision gives (the task's
-   own when it gives none), checked as an operator's are. It runs once at
-   most. From then until its done part, the task takes its place in the
-   minion's max tasks.
+   the minion, as any task (`QUEUED` → `SENT` → `RUNNING`), with the args the
+   decision gives (the task's own when it gives none), checked as an operator's
+   are. If those checks fail (invalid replacement args, missing file or
+   credential, wrong connection kind, unreachable `bind` target), the decision
+   itself stays valid and `own_op` ends `refused`, calling the factory with
+   `ended`. It runs once at most. From then until its done part (when the task
+   returns to `COMPOSING`), the task takes its place in the minion's max tasks.
 6. **Each end**, a subtask's or its own op's (done, failed, cancelled or
    refused), core gives the factory in a call (`ended`), with what it
-   returned, and the factory's answer decides what comes next. A **timer** a
-   decision set calls the factory too (`timer`), when nothing ended first.
+   returned (holding the call briefly while a `done` task's received file
+   finishes joining, so `end.files` is whole), and the factory's answer decides
+   what comes next. A **timer** a decision set calls the factory too (`timer`),
+   when nothing ended first.
 7. **The finish** ends the task: core stops what is under way, and once it
    has ended, the task ends as the finish says, `ok` or not, with a
    `message` or an `err`. A command with no op of its own finishes with its
@@ -183,8 +200,10 @@ When an operator stops the task:
    own op left on the host: core takes its `run` alone, no own op and no
    timer. Their ends call the factory no more.
 4. **The task ends cancelled** once its cleanup subtasks have ended, at once
-   when there are none. Without an answer within a minute, it ends
-   cancelled, cleaning nothing.
+   when there are none. Without an answer within a minute — or if the
+   `stopped` call hits an RPC error, returns an invalid decision, or exceeds a
+   task's 10,000-call cap — it ends `cancelled` (never `failed`), cleaning
+   nothing. Any cleanup subtasks past a task's 1,000-subtask total are dropped.
 
 A second stop ends the task cancelled at once: its cleanup subtasks are
 cancelled, and core calls the factory no more.
@@ -302,16 +321,22 @@ The factory's answer, the reply `payload`:
 - **Its own op's args may be any**, checked as an operator's. Core keeps
   the args it ran with beside those the operator gave, and the task shows
   both.
-- **An invalid decision** ends the task failed, saying why: an `own_op`
-  after it was sent, or for a command with no `op`; a finish with more than
-  a `status`; a `result_of` for a command with an `op`, or naming no
-  subtask of the task that ended done with the command's `result`; a `ctx`
-  past 64 KiB; an `after` out of its range. A subtask that fails core's
-  checks, or one past the task's 1000, makes no decision invalid: it ends
-  refused.
-- **An `error` reply** ends the task failed, with its message: the factory's
-  code could not decide. An instance that cannot take the call is another
-  matter ([Which instance answers](#which-instance-answers)).
+- **An invalid decision** (other than on `stopped`) ends the task failed,
+  saying why: more than 1,000 subtasks in a single decision's `run`; a
+  `cancel` that names nothing, an empty key, or `own_op: true` on a command
+  with no `op`; an `own_op` after it was sent, or for a command with no `op`;
+  a finish with more than a `status`, an `ok: false` finish without `err` or
+  with `message`, an `ok: true` finish with `err`, inline `data` that is not a
+  JSON object, or an `out_file`/`data_file` not put for the task; a `result_of`
+  for a command with an `op`, or naming no subtask of the task that ended done
+  with the command's `result`; a `ctx` past 64 KiB; a `key`, `as`, `status`,
+  `message` or `err` past its length or character rules; an `after` out of its
+  range. A subtask (or `own_op`) that fails core's queueing checks, or a
+  subtask past the task's cumulative 1,000 across decisions, makes no decision
+  invalid: it ends refused.
+- **An `error` reply** (other than on `stopped`) ends the task failed, with
+  its message: the factory's code could not decide. An instance that cannot
+  take the call is another matter ([Which instance answers](#which-instance-answers)).
 
 ## What travels, and how
 
@@ -332,7 +357,9 @@ it is small, and goes by a link to core when it is not:
   go the same way back: inline up to 16 KiB each; larger, as a file the
   factory put for the task ([Files](#files)), named by its id (`out_file`,
   `data_file`, the data as JSON), which core takes as the task's and then
-  drops. Core checks the data against the command's `result` as it checks a
+  drops. Output and CBOR-encoded data share a task's 4 MiB budget, as a
+  minion's parts do (output past 4 MiB is truncated, data past what remains is
+  dropped). Core checks the data against the command's `result` as it checks a
   result part's: data that does not fit is kept, and flagged. A finish that
   takes a subtask's result (`result_of`) carries none: core gives the task
   that subtask's data, output and files.
@@ -368,19 +395,20 @@ A download's end, with the file its task got:
 
 - **An end lists the files its task got** (`files`): a download's, a
   screenshot's, any its minion sent core for it. Each has its `id`, `name`,
-  `size`, `sha256` and a `url`, signed as the call's other links, to fetch
-  it whole.
+  `size`, `sha256`, optional `media_type`, and a `url`, signed as the call's
+  other links, to fetch it whole.
 - **A subtask's `file` param may name** a file of the task's own args, a
   file an end listed (one a subtask of the task got), or a file the factory
   put for the task. Core checks it against the param's `accept` and
   `max_size`, as an operator's.
 - **The factory puts a file for the task** at the call's `upload_url`: a
-  `PUT` of the whole, with its length (`Content-Length`) and its name
-  (`Logos-File-Name`), as it uploads an artifact. Core answers with the
-  file's `id`, `size` and `sha256`. The file is the task's, kept while the
-  task, or a subtask that names it, has not ended, as an operator's [task
-  file](../task-results-and-actions/#task-files) is, and within the same
-  size limit.
+  `PUT` of the whole, with its length (`Content-Length`) and its plain file
+  name (`Logos-File-Name`, 1 to 255 bytes, no `/` or `\`), as it uploads an
+  artifact. Core answers `201 Created` with the `BuildFile` (`id`, `name`,
+  `size`, `sha256`, optional `media_type`). The file is the task's, kept while
+  the task, or a subtask that names it, has not ended, as an operator's [task
+  file](../task-results-and-actions/#task-files) is, and within the same size
+  limit.
 - **A `stream` param takes nothing in a subtask**: a stream is fed by its
   uploader, for the task it was opened for. A composite command's own goes
   to its own op.
@@ -418,14 +446,16 @@ A subtask, or an own op, goes as any task of its kind ([Mechanics by
 connection kind](../minion-messages/#mechanics-by-connection-kind)). On
 `reverse-call`, what waits on another's end costs no check-in of its own:
 
-- **`reverse-call`**: a message that brings an end and asks for tasks
-  (`get_tasks`) is answered after the factory's decision, within 2 seconds:
-  what the decision queues goes in that same reply, as a minion that sends a
-  result takes its next task in one round trip ([Asking for
-  tasks](../minion-messages/tasks-and-results/#asking-for-tasks)). Past the
-  2 seconds the reply goes without it, with a
-  [`poll`](../minion-messages/tasks-and-results/#coming-back-sooner) (within
-  a second), as does every reply while that call is out, until its timeout.
+- **`reverse-call`**: a direct (non-[delegated](../minion-messages/delegation/))
+  message that brings an end and asks for tasks (`get_tasks`) is answered after
+  the factory's decision, within 2 seconds: what the decision queues goes in
+  that same reply, as a minion that sends a result takes its next task in one
+  round trip ([Asking for
+  tasks](../minion-messages/tasks-and-results/#asking-for-tasks)). Past the 2
+  seconds — or at once when the message arrived through a delegate, so the
+  delegate's exchange is not stalled — the reply goes without it, with a
+  [`poll`](../minion-messages/tasks-and-results/#coming-back-sooner) (within a
+  second), as does every reply while that call is out, until its timeout.
 - **Persistent kinds**: no reply waits: core pushes what a decision queues
   at once.
 - **`bind-call`**: no reply waits: core calls the page at once, as for any
@@ -454,6 +484,15 @@ a composite command without one, and one for another id. It serves
   16 KiB it puts as a file for the task.
 - **A `ctx` outlives a version**: in a rolling upgrade, one task's calls may
   go to instances of two versions, so a `ctx` says its own format.
+
+`ComposerFunc` adapts a function to `Composer`. On `ComposeCall`, `ReadCtx`
+decodes `ctx`, `Data` and `Out` return an end's data or output (inline or
+fetched from `data_url`/`out_url`, up to 4 MiB), `ReadFile` and `Download`
+fetch an end's `files` (size and SHA-256 checked), and `PutFile` uploads a
+file to `upload_url`. `Decision` builders (`RunSubtasks`, `RunOwnOp`,
+`Cancel`, `CancelOwnOp`, `Finish`, and chainable `.After`, `.Ctx`,
+`.ClearCtx`, `.Status`, `.Out`, `.Data`, `.ResultOf`) construct the reply, and
+in tests `factorytest.Compose` runs one call in process.
 
 An `archive` might read like this. It finishes without its own op for a
 folder that is empty or cannot be read; downloads the archive its own op
@@ -589,11 +628,18 @@ func rm(path string) factory.Subtask {
 
 | Go | What |
 |---|---|
-| `BuildCommand.Composite`, `.Uses`, `.HasOp` | The declaration. `ValidateBuildSchema` checks what a composite uses: commands of the schema with an op, each on every target and platform the composite is on |
-| `BuildSchema.PickCommands`, `.SessionCommands` | A build's commands when an operator picks a composite (what it uses comes with it), and what a session can run (a composite with no op, once its build has what it uses). `ValidateBuildRequest` refuses a composite with no op among a build's commands, and one whose uses the build lacks |
-| `TypeFactoryCompose`, `ComposeRequest`, `ComposeEnd`, `ComposeEvent`, `OwnOpState`, `EndState`, `HeaderFileName` | The call and its ends; `Validate` |
+| `BuildCommand.Composite`, `.Uses`, `.HasOp` | The declaration. `ValidateBuildSchema` checks what a composite uses: commands of the schema with an op, not `legacy` unless the composite is, each on every target and platform the composite is on |
+| `BuildSchema.Command`, `.PickCommands`, `.SessionCommands` | A command by id, a build's commands when an operator picks a composite (what it uses comes with it, no-op composites omitted), and what a session can run (a composite with no op, once its build has what it uses). `ValidateBuildRequest` refuses a composite with no op among a build's commands, and one whose uses the build lacks |
+| `TypeFactoryCompose`, `ComposeRequest`, `ComposeEnd`, `ComposeEvent` (`ComposeStart`, `ComposeEnded`, `ComposeTimer`, `ComposeStopped`), `OwnOpState` (`OwnOpNotRun`, `OwnOpOut`, `OwnOpEnded`), `EndState` (`EndDone`, `EndFailed`, `EndCancelled`, `EndRefused`), `HeaderFileName` | The call and its ends; `Validate` on `ComposeRequest` and `ComposeEnd` |
 | `Decision`, `Subtask`, `OwnOpRun`, `ComposeCancel`, `Finish` | The answer: `Validate`, and `ValidateFor` against its call; `Timer` reads `after` |
-| `MaxSubtasks`, `MaxComposeInline`, `ComposeNoAnswer`, … | The limits above |
+| `MaxSubtasks`, `MaxSubtasksUnderWay`, `MaxComposeCalls`, `MaxComposeCtx`, `MaxSubtaskKey`, `MaxSubtaskLabel`, `MaxComposeText`, `MaxComposeInline`, `MinComposeTimer`, `MaxComposeTimer`, `ComposeNoAnswer`, `ComposeStoppedWait`, `ComposeReplyHold` | The limits above |
+
+In GraphQL, a composite task's state is `COMPOSING` while waiting in core (and
+`QUEUED` / `SENT` / `RUNNING` while its `own_op` is out); `MinionTask.composite`
+exposes its `status`, `ownOp`, `ownArgs`, `ownEnd`, `subtasksUnderWay`,
+`subtasksEnded`, `phase`, `timerAt`, `silentSince`, `stoppedAt` and `calls`,
+subtasks carry `parentId`, `subtaskAs` and `cleanup`, and `minionTasks(composite: ID)`
+lists one task's subtasks.
 
 ## Design notes
 

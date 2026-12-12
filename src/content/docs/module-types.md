@@ -108,14 +108,20 @@ and the commands they can be built with.
 ### Responsibilities
 
 - Declare what can be built in a [build schema](../contracts/minion-build/)
-  at registration: targets and their platforms, the build parameters, the
-  channel kinds the minions speak and the [connection kinds](#connection-kinds)
-  through each, per target, with the factory's own connection parameters for
-  each kind, and the commands the minions can be built with.
-- Build minions on core's request (`factory.build`): report the build's plan
-  and progress, upload the artifact to the URL core gives, and report the
-  result.
+  at registration (optionally as a `dev` instance): targets and their
+  platforms, the build parameters, the channel kinds the minions speak and the
+  [connection kinds](#connection-kinds) through each, per target, with the
+  factory's own connection parameters for each kind, the commands the minions
+  can be built with, and any [factory commands](../contracts/factory-commands/)
+  the factory runs itself.
+- Build minions on core's request (`factory.build`, `factory.build.cancel`):
+  report the build's plan, progress and live log (`factory.build.log`), upload
+  the artifact to the URL core gives, and report the result.
 - Build in the commands the operator picked, and no others.
+- Serve [composite commands](../contracts/task-outsourcing/) (`factory.compose`)
+  and [factory commands](../contracts/factory-commands/) (`factory.command`,
+  `factory.command.cancel`, `factory.command.output`, `factory.command.result`)
+  when the schema declares them.
 - Translate its minions' codec, their envelope or their suite, when they
   cannot speak core's ([Codecs](#codecs)).
 
@@ -145,7 +151,7 @@ written, never what it says.
 
 All module types should:
 
-- Register with core on startup and heartbeat for liveness via the [Module Lifecycle](../contracts/module-lifecycle/) contract. A blocked instance is refused until an operator unblocks it; the SDK keeps asking, at its longest backoff.
+- Register with core on startup and heartbeat for liveness via the [Module Lifecycle](../contracts/module-lifecycle/) contract (presenting the `Logos-Link-Secret` returned at registration on HTTP and WebSocket links to core). A blocked instance is refused until an operator unblocks it; the SDK keeps asking, at its longest backoff.
 - Declare what operators can manage on them in a [management manifest](../contracts/module-management/), and serve the [live log tail](../contracts/module-logs/).
 - Send an icon at registration, shown with the module in the web app.
 - Communicate through RabbitMQ channels using versioned message schemas.

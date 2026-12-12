@@ -154,6 +154,7 @@ Declared in `module.register` under `build`:
 | `fields[]` | Build parameters shared by every target. Field specs as in a [management manifest](../module-management/#fields), plus the [types below](#field-types-for-builds); one may be for some platforms alone ([Fields for some platforms](#fields-for-some-platforms)). |
 | `targets[]` | What the factory can produce, at least one. |
 | `commands[]` | Optional. What the minions can do. Operators pick each build's [commands](#commands) from its target's. |
+| `factory_commands[]` | Optional. Commands the factory runs itself, never a minion, in every session of its builds ([Factory Commands](../factory-commands/)). |
 | `error_codes[]` | Optional. What the minions' exit codes mean: the factory's own [minion error codes](#minion-error-codes), for operators to look up. |
 | `error_codes_per_build` | Optional, `false` by default. Each build's minion exits with codes of its own, which core draws as it queues the build ([Codes per build](#codes-per-build)) and the request carries (`error_codes`), unless the operator turns that off. Needs an error code that is not `fixed`. |
 | `failover` | Optional, `false` by default. The minions honor a build's [failover settings](../channel-core-connections/#failover): they move between their connections on their own as those say. Without it the settings still reach the factory, which may ignore them; the build form says so. |
@@ -219,8 +220,8 @@ A target:
 
 Limits: 32 targets, 64 fields per target (shared ones included), 1 to 16
 platforms per target, 1 to 16 channel kinds with 1 to 16 versions each, 32
-connection parameters per channel kind, 256 commands, 32
-params per command.
+connection parameters per connection kind (`channels[].kinds[].fields`), 256
+commands, 256 factory commands, 32 params per command or factory command.
 
 ### Connection parameters
 
@@ -244,24 +245,25 @@ a parameter goes by its `num`, the channel's settings by the channel's own.
 
 ### Field types for builds
 
-A build schema's fields, connection parameters and command params use the
-shared [field types](../field-types/), with three a build schema alone
-takes ([which types where](../field-types/#which-types-where)): `file` (a
-build field's [build file](#build-files), or a command's task file),
-`credential` and `credential_list` (the operation's credentials, of the
-types `accept` names; the factory gets them in the request's
-`credentials`, a command's minion in the task's arg:
-[Credentials](../credentials/)), and, for command params only, `stream` and
-`structured`. In the UI, `datetime` is a date and time picker, `enum_list`
+A build schema's fields, connection parameters, command params and factory
+command params use the shared [field types](../field-types/), including
+`credential` and `credential_list` (the operation's credentials, of the types
+`accept` names; the factory gets them in the request's `credentials`, a
+command's minion in the task's arg: [Credentials](../credentials/)), plus three
+a build schema alone takes ([which types
+where](../field-types/#which-types-where)): `file` (a build field's [build
+file](#build-files), or a command's or factory command's task file), and, for
+command params only, `stream` and `structured` (`structured` on factory
+commands too). In the UI, `datetime` is a date and time picker, `enum_list`
 a set of checkboxes, and `file` an upload or a choice from the operation's
 build files.
 
 In a command's `params`, a `file` value is not a build file: it is a file the
 operator uploads to core for the task (a [task
 file](../task-results-and-actions/#task-files)), and the minion gets it in a [transfer from
-core](../minion-messages/file-transfers/#core-sending-a-file). `max_size` may not be over
-core's limit for those (`MINION_FILE_MAX_SIZE`, 2 GiB by default); without
-one, that limit applies. In the command form, the param is a file picker:
+core](../minion-messages/file-transfers/#core-sending-a-file). Task file
+uploads are capped by core's `MINION_FILE_MAX_SIZE` (2 GiB by default), and a
+param's `max_size` narrows that further when set. In the command form, the param is a file picker:
 the file goes to core as soon as it is picked, with its progress, and Run
 queues the task with its id. A command line for a command with a file
 param, typed without it, opens the form.
@@ -280,19 +282,16 @@ with curl from the task's view.
 
 #### Structured values
 
-:::caution[Draft]
-An agreed design, not built yet.
-:::
-
-A command's `params` may take a `structured` value: a value the flat types
-cannot hold, such as a list of objects or a nested configuration. It is
-taken as JSON and goes to the minion as its CBOR form, inside the task
+A command's (or a factory command's) `params` may take a `structured` value:
+a value the flat types cannot hold, such as a list of objects or a nested
+configuration. It is taken as JSON and goes to the minion as its CBOR form,
+inside the task
 ([Arguments](../minion-messages/tasks-and-results/#tasks)): a minion reads it
 with the CBOR it reads every message with.
 
 | Type | JSON value | Rules |
 |---|---|---|
-| `structured` | any JSON value: object, array, number, string, boolean | `format`: what the value is, checked (below); `max_size`: the largest value, in bytes of its CBOR form, at most 64 KiB, which is also the limit without one. |
+| `structured` | any JSON value but `null`: object, array, number, string, boolean | `format`: what the value is, checked (below); `max_size`: the largest value, in bytes of its CBOR form, 1 to 64 KiB (64 KiB without one). |
 
 - **Command params only.** A build's fields, connection parameters,
   management properties and action params refuse it: a value for a minion's
@@ -324,23 +323,25 @@ the value's own, except where a format says otherwise.
 | `format` | Value | Checked |
 |---|---|---|
 | none | any JSON value | size and depth alone |
-| `connection` | one connection, as a build's: `{"channel", "kind", "version"?, "params"?, "values"?, "failover"?, "max_message"?}`, `params` the channel's fields for the kind and `values` the factory's connection parameters for the channel and kind, both by key; `failover` `{"auto"?, "fail_after"?}` | a channel core knows and a kind it carries; `params` against the channel's fields, `values` against the factory's connection parameters, as a build's connection; `max_message` at most 768 KiB |
+| `connection` | one connection, as a build's (without `name` or credentials): `{"channel", "kind", "version"?, "params"?, "values"?, "failover"?, "max_message"?}`, `params` the channel's fields for the kind and `values` the factory's connection parameters for the channel and kind, both by key; `failover` `{"auto"?, "fail_after"?}` | a channel core knows and a kind it carries; `params` against the channel's fields (credential fields take no value), `values` against the factory's connection parameters (no credentials), `version` filled with the channel's current connection schema version when omitted; `max_message` at most 768 KiB; `"name"` refused; on `edit_connection`, an edit that changes nothing refused |
 
 **The `connection` format** hands a minion a connection to take on (a
 command that adds one, or changes one, say). Core checks it as a build's
-connection and sends the minion its numbered form, the one a hello's
-[`connections`](../minion-messages/sessions/#hello) and a
-`connection_update` carry: `{1: channel, 2: kind, 3: name, 4: version, 5:
-params, 6: values, 7: failover, 8: max_message}`, params and values by their
-fields' numbers, defaults filled in ([`edit_connection`](../task-results-and-actions/#edit_connection)'s
-goes as a patch: what changed of the connection it replaces). Names are for
-operators, numbers for the minion, as everywhere a minion reads settings. Command params only, as
-any `structured`. In a session's command form it is a connection's form,
-as a build's connection has: its channel, kind and name, every setting of
-the channel for the kind and every connection parameter of the factory,
-set or not, and its failover. One of the session's connections fills it
-(the one a `connection` int param of the same command picks, as it is
-picked), and Edit as JSON shows its value as text.
+connection (save that a connection handed to a minion has no `name` and
+carries no credentials) and sends the minion its numbered form, the one a
+hello's [`connections`](../minion-messages/sessions/#hello) and a
+`connection_update` carry: `{1: channel, 2: kind, 4: version, 5: params, 6:
+values, 7: failover, 8: max_message}` (key 3 is unused), params and values by
+their fields' numbers, defaults filled in
+([`edit_connection`](../task-results-and-actions/#edit_connection)'s goes as a
+patch: what changed of the connection it replaces). Names are for operators,
+numbers for the minion, as everywhere a minion reads settings. Command params
+only, as any `structured`. In a session's command form it is a connection's
+form, as a build's connection has: its channel and kind, every setting of the
+channel for the kind and every connection parameter of the factory, set or
+not, and its failover. One of the session's connections (the one a
+`connection` int param of the same command picks, as it is picked) or **From
+saved endpoint…** fills it, and **Edit as JSON** shows its value as text.
 
 More formats come as rows of this table, each with core's checks and, when
 it needs one, the app's editor.
@@ -382,27 +383,34 @@ does when they build it: a minion built for one job carries nothing more.
 | Field | Meaning |
 |---|---|
 | `id` | Identifier, unique in the schema, `^[a-z][a-z0-9_-]{0,62}$`, and not `help`, `connect`, `disconnect` or `max_tasks`. Builds, core and operators name the command by it. |
-| `op` | The command's number, unique in the schema, 1 to 65 535: what a [task](../minion-messages/tasks-and-results/#tasks) names it by on the wire. |
+| `op` | The command's number, unique in the schema, 1 to 65 535: what a [task](../minion-messages/tasks-and-results/#tasks) names it by on the wire. Optional (`0`) on a `composite` command with no op of its own ([Task Outsourcing](../task-outsourcing/)). |
 | `label`, `description` | Shown in the UI. |
 | `targets[]` | Optional. Narrows the command to these targets; empty means every target. |
 | `platforms[]` | Optional. Narrows the command to builds for these platforms (`os/arch`, either half `any`), as a build field's `platforms` ([Commands for some platforms](#commands-for-some-platforms)); empty means every platform of its targets. |
 | `default` | Picked in a new build until the operator unpicks it, and what a build that names no commands gets. |
 | `required` | In every build of its targets: the minion cannot run without it (`sleep`, `exit`), so the operator cannot leave it out. |
 | `legacy` | Optional. A command the factory's minions no longer get, kept for the builds that have it ([Legacy commands](#legacy-commands)): never `default` or `required`, and no new build picks it. |
-| `params[]` | What a task of the command takes: field specs as in a management action, and `file` (a [task file](../task-results-and-actions/#task-files), sent to the minion with the task): one at most, with no default. Each has a `num`, unique in the command, 1 to 65 535: what a task names the arg by on the wire; only a command's params have one. A param core adds to every command of its [action](../task-results-and-actions/) (a tunnel's `front`, `port`, `host`, `to`, `stop_idle`, `cap`) a factory does not declare: it has no `num`, and never goes to the minion. A param may apply only by another's value ([`when`](../module-management/#fields), one of core's included: a tunnel command's `timeout`, say, with any front but `terminal`) and be `advanced` (under the form's More options). |
+| `params[]` | What a task of the command takes: field specs as in a management action, plus `credential`, `credential_list`, `structured`, and `file` or `stream` (a [task file](../task-results-and-actions/#task-files) or streamed file, sent to the minion with the task: one `file` or `stream` at most, with no default). Each param going to the minion has a `num`, unique in the command, 1 to 65 535: what a task names the arg by on the wire. `num` is omitted (and refused) on a param core adds to every command of its [action](../task-results-and-actions/) (e.g. a tunnel's `front`, `port`, `host`, `to`, `stop_idle`, `cap`, …), on a `composite` command with no `op` of its own (which also takes no `stream`), and on `params` paired with `wire_params`. A param may apply only by another's value ([`when`](../module-management/#fields), one of core's included: a tunnel command's `timeout`, say, with any front but `terminal`) and be `advanced` (under the form's More options). |
 | `result` | Optional. What its task's `data` is: one of core's [results](../task-results-and-actions/) (`dir_listing`), its shape and view. Without one, the `data` shows as raw JSON. A name core does not know refuses the schema. |
 | `action` | Optional. What core can ask the command to do itself: one of core's [actions](../task-results-and-actions/) (`list_dir`). The command takes the action's params, gives every other param a default, and has the result the action needs. A name core does not know refuses the schema. |
-| `opens[]` | Optional, a [tunnel](../minion-messages/tunnels/#the-tunnel-commands) command's alone: what its minion opens, and how, each once: `tcp`, `udp` (UDP associations, a UDP listener); a `tunnel`'s `unix`, `pipe` (a forward to a path), `source` (from an address of its host), `tls` (TLS to the destination), `process` (a terminal's process) and `accept` (SOCKS5 `BIND`); none said, `tcp` alone. A target narrows it (its `opens[]`). Core opens nothing else through it, and offers only the params it opens. |
+| `opens[]` | Optional, a [tunnel](../minion-messages/tunnels/#the-tunnel-commands) command's alone: what its minion opens, and how, each once: `tcp`, `udp` (UDP associations, a UDP listener), `icmp` (a [VPN front](../vpn-front/)'s pings); a `tunnel`'s `unix`, `pipe` (a forward to a path), `source` (from an address of its host), `tls` (TLS to the destination), `process` (a terminal's process) and `accept` (SOCKS5 `BIND`); none said, `tcp` alone. A target narrows it (its `opens[]`). Core opens nothing else through it, and offers only the params it opens. |
 | `serves[]` | A [delegate](../minion-messages/delegation/#the-delegates-tasks) command's alone, required there (action `delegate` or `reverse_delegate`): the channel kinds its minions serve for other minions, each `{module_name, versions, kinds}` as `channels` names them, 16 at most, each channel kind once. `delegate` serves bind kinds, `reverse_delegate` reverse ones; never an agentless kind. Such a command names its own `kinds`, never `bind-call`. A factory that serves other kinds on another target declares another command (`targets`). |
 | `kinds[]` | Optional. The [connection kinds](../../module-types/#connection-kinds) the command works over, each one the factory's minions use with some channel; empty means every kind. For a command that does not work, or not well, over the others (an interactive shell needs both sides speaking at once): core refuses its task on a session whose minion uses another kind, saying which. The build form's command list, the factory's page and `help` say where it works; the console's command line marks one the session's minion cannot take where it is ("switch first"). |
+| `composite` | Optional ([Task Outsourcing](../task-outsourcing/)). `true`: the factory's code (`factory.compose`) runs the session's other commands as subtasks before and after the command's own `op`, or in its place when `op` is omitted. Not with `opens`, `serves`, `preprocess` or `postprocess`. |
+| `uses[]` | Required with `composite`, refused without ([Task Outsourcing](../task-outsourcing/#a-composite-command)): the commands its subtasks may run, by `id`, each with an `op` and on every target and platform the composite is on. |
+| `preprocess`, `postprocess` | Optional (draft, [Task Processing](../task-processing/)). `true`: the factory's code runs before the task goes to the minion (`factory.preprocess`), preparing its wire args and files, and/or after the minion's `done` part arrives (`factory.postprocess`), turning what the minion returned into the task's output, data and files. Not with `composite`, `opens` or `serves`. |
+| `wire_params[]` | Optional, with `preprocess` alone (draft, [Task Processing](../task-processing/#declaring-preprocess-and-postprocess)). When what the operator fills in (`params`, which then carry no `num`) differs from what the minion reads on the wire: field specs numbered 1 to 65 535, one `file` at most, no `stream`. |
 
 - A build's commands are the ones picked, the required ones of its target
-  and platform among them, in the schema's order. Among commands with one
+  and platform and everything any picked `composite` command `uses`
+  (transitively) among them, in the schema's order, omitting any `composite`
+  with no `op` of its own (`BuildSchema.PickCommands`). Among commands with one
   [action](../task-results-and-actions/#running-an-action), that order is
   the factory's preference: core runs the first when it starts one itself
   and the operator picked none. A build that leaves `commands` out (or sends
   `null`) gets the `default` and `required` ones of its target and
-  platform; one that sends an empty list gets the required ones only.
+  platform (plus what any default composite uses); one that sends an empty list
+  gets the required ones only.
 - The factory builds those in and no others: what the minion can do is its
   build's `commands`. A factory that cannot build one in fails the build.
 - `help` is core's own command, in every session's console: it lists the
@@ -433,6 +441,11 @@ does when they build it: a minion built for one job carries nothing more.
 - An `op` or `num`, once given, belongs to that command or param: minions
   already built read it. Never move one or give it to another; a command or
   param that goes leaves its number unused.
+- A command may declare **`preprocess` and `postprocess`** (with optional
+  `wire_params`): the factory's code prepares what goes to the minion before
+  the task is queued for it, and shapes what comes back into the task's
+  output, data and files, without running subtasks ([Task
+  Processing](../task-processing/), a draft).
 - A command may be composite (`composite`, `uses`): the factory's code
   runs the session's other commands as subtasks before and after the
   command's own op, or in its place for a command with no `op`, which never
@@ -753,6 +766,10 @@ latest schema:
   settings follow that kind's fields in the connection schema, and its values
   the connection parameters the factory declares for that channel kind and
   connection kind, by the same rules;
+- when `persistedSession` (an open or reserved session of the operation) or
+  `newPersistedSession` (a new session id reserved with the build, removed if
+  the build is deleted unclaimed) is given — never both — the schema declares
+  `persisted_sessions`;
 - a live instance of the kind declares that latest `version`, and one of
   them can build it by its own schema: the request passes that
   instance's check too (an older release lacks a command the build has).
@@ -878,7 +895,7 @@ Request `payload`:
 | `commands` | The ids of the [commands](#commands) the minion is built with: those picked, the required ones of its target and platform among them, in the schema's order. The minion has these and no others. |
 | `files` | The files the values name (connection parameter values included), by id, as in [Build files](#build-files). |
 | `credentials` | The [credentials](../credentials/#what-a-module-gets) the values, the connections' `values` and their endpoints' `params` name, by id: each its `id`, `name`, `type` and the fields of its type that hold a value. Secret, as the values: for the build only. |
-| `connections` | The [connections](#connections), in the order the minion tries them: each one's settings as an endpoint [export](../minion-connection/#the-export) under `endpoint` (its `name`, channel kind, schema version, connection `kind`, and `params` with defaults filled in), its [connection parameter](#connection-parameters) `values`, defaults filled in, and its own `failover` settings when it has any. |
+| `connections` | The [connections](#connections), in the order the minion tries them: each one's settings as an endpoint [export](../minion-connection/#the-export) under `endpoint` (its `name`, channel kind, schema version, connection `kind`, and `params` with defaults filled in), its [connection parameter](#connection-parameters) `values`, defaults filled in, its own `failover` settings when it has any, and `max_message` when the connection kind caps it. |
 | `failover` | The build's [failover policy](../channel-core-connections/#failover), defaults filled in: `enabled`, `fail_after`, `fail_for`, `wrap`, `cycle_pause`, `failback_after`. Sent whatever the factory declares; one that does not declare `failover` may ignore it. |
 | `crypto` | Present when the target's builds have a suite: its `suite` and the minion's key `material`, fresh for every build. For `aes-256-cbc-hmac-sha256`: `enc_key`, the AES-256 key, and `mac_key`, the HMAC-SHA256 key, 32 random bytes each in base64. For a suite of the factory's own: the material the factory made for the build over its [factory link](../minion-messages/codecs/#the-factory-link), base64 (the build waits in the queue until it has it). The factory puts them in the artifact and keeps them nowhere else. |
 | `envelope` | Present when the target's envelope is not `cbor`: `json`, or the factory's own. |
@@ -1178,15 +1195,16 @@ always as an attachment.
 | Who | Can |
 |---|---|
 | Viewer of the operation | see its builds, build records, minions and build files |
-| Operator or admin of the operation | also upload build files and delete ones no build refers to, build, cancel builds, turn new sessions on or off, download artifacts and delete them, delete builds |
-| Agent key | through [MCP](../../guides/agents-and-mcp/) alone, never GraphQL: as a viewer, read; with a key that allows writes, as an operator, the rest: upload build files, build (from an earlier build too), cancel, describe, turn new sessions on or off, delete builds and their artifacts, download artifacts |
+| Operator or admin of the operation | also upload build files and delete ones no build refers to, build, cancel builds, edit descriptions, turn new sessions on or off, download artifacts and delete them, delete builds (one or in bulk) |
+| Agent key | through [MCP](../../guides/agents-and-mcp/) alone, never GraphQL: as a viewer, read (and, with an operator's role, download artifacts); with a key that allows writes, as an operator, the rest: upload and delete unused build files, build (from an earlier build too), cancel, describe, turn new sessions on or off, delete builds and their artifacts |
 
 App admins can do everything in every operation, and in the Public operation
 every signed-in user counts as an operator.
 
 Every signed-in user also sees the factory kinds: each one's current build
-schema, its icon, and how many registered instances declare that schema (a
-build needs one). The forms are built from it.
+schema, its `icon` and `iconLight`, and its registered `instances` (each
+instance's version, whether it is `dev`, its schema version, whether it is
+current, and its commands; a build needs one). The forms are built from it.
 
 ## Managing a factory
 
@@ -1200,7 +1218,7 @@ nothing). Core sees an ordinary manifest:
 | | Key | |
 |---|---|---|
 | Property | `max_concurrent_builds` | `int`, `live`, group "Builds", 1 to 64 (or to the factory's own setting, when higher). How many builds the instance runs at once; a `factory.build` beyond it gets `busy`. Starts at the factory's own setting (1 unless it sets one). Lowering it lets running builds finish. |
-| Action | `drain` | Risk `high`. Take no new builds (`busy`) until resumed; running builds finish. A repeated `factory.build` for a build already accepted is still accepted. Available while not draining. |
+| Action | `drain` | Risk `high`. Take no new builds or [factory command](../factory-commands/) tasks (`busy`) until resumed; running builds and tasks finish, and [composite](../task-outsourcing/) decisions still answer. A repeated `factory.build` for a build already accepted is still accepted. Available while not draining. |
 | Action | `resume` | Take builds again. Available while draining. |
 | Status | `builds_running` | Builds running now. |
 | Status | `builds_accepted_total`, `builds_succeeded_total`, `builds_failed_total`, `builds_cancelled_total` | Since the process started. Cancelled: core cancelled the build or no longer waited for it. |
@@ -1239,6 +1257,7 @@ factory's codes:
 | `artifact_too_large` | The result reports an artifact larger than the `max_size` the instance was given. The upload is deleted. |
 | `artifact_mismatch` | The artifact the result reports is not in the store, differs in size or SHA-256, or could not be read to check it until an hour past the deadline. |
 | `minion_config` | The [minion config](#the-minion-config) the factory reads cannot be made as core offers the build: a channel of the build follows another connection schema version now, or its stored schema predates required numbers. |
+| `credentials` | A credential the build names was deleted or is no longer valid when core offers the build ([Credentials](../credentials/#what-core-checks)). |
 
 ## Settings
 
@@ -1271,9 +1290,10 @@ it again, which pastes into a new build's JSON tab, and **Sent to factory**,
 the `factory.build` request core sent, exactly as it went: core keeps the
 payload's bytes when it offers the build (and drops them when that instance
 does not take it), and Download saves those bytes, to work on a factory away
-from core. Operators cancel a build there while it runs, download or delete its
-artifact, **Build again**, and delete the build (also from the row's menu in
-the list). A factory's page under Modules shows what it builds: its targets,
+from core. Operators cancel a build there while it runs, edit its description,
+disable or allow new sessions from it, download or delete its artifact, **Build
+again**, and delete the build (or select rows in the table to delete builds in
+bulk). A factory's page under Modules shows what it builds: its targets,
 build parameters and commands, each with its number (a field's `num`, a
 channel's in its connection rows, a command's `op` and its params' `num`s),
 for whoever writes a minion that reads them. The GraphQL types carry them too
@@ -1283,10 +1303,13 @@ its builds' Overview (`BuildSchema.errorCodes`).
 
 The API is GraphQL: the queries `factoryKinds`, `buildFiles`, `builds` (paged,
 with the same search and filters), `build` (its `request` is the
-`factory.build` request as sent, JSON text) and `minions`, and the mutations
-`createBuild` (problems by place in the error's `extensions.problems`; its
-`instance` pins the build, `FactoryKind.instances` lists what it may name),
-`cancelBuild`, `deleteBuild`, `deleteBuildArtifact` and `deleteBuildFile`. Bytes go over REST:
+`factory.build` request as sent, JSON text), `buildLog` (paged by cursor) and
+`minions`; the mutations `createBuild` (problems by place in the error's
+`extensions.problems`; its `instance` pins the build, `FactoryKind.instances`
+lists what it may name), `cancelBuild`, `updateBuildDescription`,
+`setBuildAllowNewSessions`, `deleteBuild`, `deleteBuilds` (by ids or filter),
+`deleteBuildArtifact` and `deleteBuildFile`; and the subscription
+`buildChanged`. Bytes go over REST:
 `POST /api/v1/build-files` uploads a build file (multipart: `operationId` and
 `file`; 413 when it is too large), and `GET /api/v1/builds/{id}/artifact`
 downloads an artifact.

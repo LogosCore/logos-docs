@@ -240,6 +240,10 @@ is in [Field Types](../../field-types/#types).
   running (a `connect` waiting for its dial, a `max_tasks` for the
   minion's word) takes none of the minion's room: core counts only the
   minion's tasks against its `get_tasks`.
+- A command with [`preprocess` or `postprocess`](../../task-processing/) (a
+  draft) waits in core before dispatch (`PREPROCESSING`), taking none of the
+  minion's room while its factory prepares its wire args and files, and after
+  its `done` part (`POSTPROCESSING`) while its factory shapes the result.
 - A [composite](../../task-outsourcing/) command's task waits in core,
   taking none of the minion's room, while its factory's code runs the
   session's other commands as subtasks, before and after the command's own
@@ -256,8 +260,8 @@ An operator may give a task a time (`queueMinionTask`'s `at`; the
 console's command form has **Schedule**, a command line `--at=`, unless
 the command has a param called `at`, which keeps the option). Core
 keeps the task **scheduled** (`SCHEDULED`), and nothing of it goes anywhere
-before that time: the minion is not offered it, a composite command's
-factory is not called, a factory command's factory is not offered it. At
+before that time: the minion is not offered it, a preprocessed or composite
+command's factory is not called, a factory command's factory is not offered it. At
 its time it goes on as one queued then would: queued for the minion (it
 goes with the minion's next exchange, or at once over a connection kept
 open), its factory's code called, or offered to its factory.

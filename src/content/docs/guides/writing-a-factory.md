@@ -86,30 +86,34 @@ if err != nil {
 }
 ```
 
-`factory.Run` runs until `ctx` ends. Then it cancels the running builds,
-waits up to `ShutdownGrace` for their results to reach core, and
+`factory.Run` runs until `ctx` ends. Then it closes the factory link (if any),
+cancels the running builds and running factory command tasks, waits up to
+`ShutdownGrace` for their logs, output and results to reach core, and
 deregisters; so a factory hands it its signal context directly. It returns
 an error only for an invalid config, at once.
 
 | `factory.Config` | |
 |---|---|
-| `Config` | The module session ([With the Go SDKs](../../implementing-a-module/#with-the-go-sdks)): `AMQPURL`, `Identity` (module type `factory` by default, any other refused), `Management`, `Logs`, `Handlers` (which may not take `factory.build` or `factory.build.cancel`). |
-| `Build` | The build schema. Required; checked as core checks it (`protocol.ValidateBuildSchema`). |
+| `Config` | The module session ([With the Go SDKs](../../implementing-a-module/#with-the-go-sdks)): `AMQPURL`, `Identity` (module type `factory` by default, any other refused), `Management`, `Logs`, `Core`, `Options`, `Logger`, `Handlers` (which may not take `factory.build`, `factory.build.cancel`, `factory.compose`, `factory.command` or `factory.command.cancel`). |
+| `Build` | The build schema. Required; checked as core checks it (`protocol.ValidateBuildSchema` and `protocol.ValidateCodecOwner`). |
 | `Builder` | Builds the minions. Required. |
-| `Dev` | Registers a development instance: core gives it only the builds pinned to it, never an Auto one, and only those builds' factory commands and composite calls ([Registration](../../contracts/module-lifecycle/#moduleregister)). |
-| `MaxConcurrentBuilds` | Builds at once, 1 by default, and where the live `max_concurrent_builds` property starts. A `factory.build` past it gets `busy`. |
-| `CoreURL` | Core's base URL, `http(s)://host[:port]`: core itself or its front. Required: a build's files and its artifact go through core (the links a request carries are paths on it), and a translating factory's link opens there. |
-| `HTTPClient` | For those transfers. By default module-core's `coretls.Client()`, which trusts core as the environment says ([How modules reach core](../../core-infrastructure/#how-modules-reach-core)). It needs no timeout: each transfer ends with its build's deadline. |
-| `ShutdownGrace` | How long a stopping factory waits for the results of the builds it cancelled: 10 s by default. |
-| `Codec` | The layers of the minions' codec that are the factory's own: required when the schema names a suite or an envelope of its own, refused otherwise ([below](#a-codec-of-its-own)). |
+| `Dev` | Registers a development instance: core gives it only the builds pinned to it, never an Auto one, and only those builds' factory commands, task processing calls and composite calls ([Registration](../../contracts/module-lifecycle/#moduleregister)). |
+| `MaxConcurrentBuilds` | Builds at once, 1 by default, and where the live `max_concurrent_builds` property starts. A `factory.build` past it gets `busy` (negative refused). |
+| `CoreURL` | Core's base URL, `http(s)://host[:port]`: core itself or its front. Required: build files, artifacts, composite and factory command transfers go through core (the links a call carries are paths on it), and a translating factory's link opens there. |
+| `HTTPClient` | For build, composite and factory command HTTP transfers. By default module-core's `coretls.Client()`, which trusts core as the environment says ([How modules reach core](../../core-infrastructure/#how-modules-reach-core)). It needs no timeout: each transfer ends with its call's context or deadline. |
+| `ShutdownGrace` | How long a stopping factory waits for the results of the builds and factory command tasks it cancelled: 10 s by default (`<= 0` uses 10 s). |
+| `Codec` | The layers of the minions' codec that are the factory's own (`codeclink.Codec`): required when the schema names a suite or an envelope of its own, refused otherwise ([below](#a-codec-of-its-own)). |
+| `Preprocessors`, `Postprocessors` | Draft ([below](#task-preprocessing-and-postprocessing)): the code of the schema's commands that declare `preprocess` or `postprocess`, a `Preprocessor` / `Postprocessor` by command id, required for each and refused for another id. |
 | `Composers` | The code of the schema's composite commands, a `Composer` by command id: required for each, refused for another id ([below](#composite-commands)). |
-| `MaxConcurrentDecisions` | Calls about composite commands' tasks answered at once, 4 by default: one past it gets `busy`, and core calls again. |
+| `MaxConcurrentDecisions` | Calls about composite commands' tasks and `preprocess`/`postprocess` hooks answered at once, 4 by default: one past it gets `busy`, and core calls again. |
 | `FactoryCommands` | The code of the schema's factory commands, a `FactoryCommand` by command id: required for each, refused for another id ([below](#factory-commands)). |
 | `MaxConcurrentCommands` | Factory commands' tasks run at once, 4 by default: one past it gets `busy`, and core offers it to another instance, or again. Draining the instance stops new ones too. |
 
 The SDK adds a [builds section](../../contracts/minion-build/#managing-a-factory)
-to the factory's management (`max_concurrent_builds`, `drain`, `resume`,
-build counters), next to the factory's own manifest or as all of it.
+to the factory's management (`max_concurrent_builds`, `drain`, `resume`, and
+9 build status keys — all 12 keys reserved), next to the factory's own manifest
+or as all of it, so `Logs` works even when `Config.Management` is nil. One
+`*mgmt.Server` may be passed to one `factory.Run` call.
 
 ### A codec of its own
 
@@ -134,16 +138,57 @@ err := factory.Run(ctx, factory.Config{
 })
 ```
 
-| Method | Core asks |
+| Method (`pkg/codeclink`) | Core asks |
 |---|---|
-| `Inbound` | Read a minion's message: open it with one of the candidate keys (the factory's suite), decode it (its envelope), and say which key opened it. |
-| `Outbound` | Write core's message: encode it (its envelope), seal it with the id's key (its suite). |
-| `Keys` | Make the suite's keys for a build, or for a stage, wrapped for the `stage` item's key; `codeclink.Refused` for a suite without staging. |
+| `Inbound(ctx, codeclink.Inbound) (codeclink.Opened, error)` | Read a minion's message: open `Data` with one of `Keys` (when `Suite`), decode it (when `Envelope`), and return `Opened{Data, Key}` (`Key` the index in `Keys`, `0` when `!Suite`). |
+| `Outbound(ctx, codeclink.Outbound) ([]byte, error)` | Write core's message: encode `Data` (when `Envelope`), seal it with `Key` (when `Suite`). |
+| `Keys(ctx, codeclink.KeysFor) (codeclink.Keys, error)` | Make the suite's keys for a build, or (`Stage: true`) wrapped for `StageKey`, returning `Keys{Material, Wrapped}`; `codeclink.Refused("…")` for a suite without staging. |
 
-`codeclink.NotOpened`, `NotMessage` and `Refused` are the failures core
-tells apart; any other error goes as other. In tests, `codeclink.Answer`
-runs one call in process, and `factorytest.NewCore` is core's end of a real
-link. [Codecs](../../contracts/minion-messages/codecs/) is the contract.
+`codeclink.NotOpened(format, args…)`, `NotMessage(format, args…)` and
+`Refused(format, args…)` construct the failures core tells apart (any other
+error goes as `other`; `codeclink.ErrRefused` marks a handshake refusal). Up
+to 64 calls (`codeclink.DefaultMaxCalls`) run concurrently on a link,
+authenticated with `Logos-Factory-Instance` and `Logos-Link-Secret`. In tests,
+`codeclink.Answer` runs one call in process, and `factorytest.NewCore(t,
+instance)` (`URL`, `WaitLinked`, `Call`, `Refuse`, `Drop`, `Links`) is core's
+end of a real link. [Codecs](../../contracts/minion-messages/codecs/) is the
+contract.
+
+### Task preprocessing and postprocessing
+
+:::caution[Draft]
+An agreed design, not built yet ([Task Processing](../../contracts/task-processing/)).
+:::
+
+A command in `commands` may declare `preprocess`, `postprocess`, or both (with
+optional `wire_params` when what operators fill in differs from what the minion
+reads on the wire): core calls the factory before queuing the task for the
+minion (`factory.preprocess`) and/or after the minion sends its `done` part
+(`factory.postprocess`). `factory.Run` takes each hook by command id:
+
+```go
+err := factory.Run(ctx, factory.Config{
+    Config:         module.Config{AMQPURL: broker, Identity: id},
+    Build:          &schema,
+    Builder:        builder,
+    Preprocessors:  map[string]factory.Preprocessor{"run-object": runObject{}},
+    Postprocessors: map[string]factory.Postprocessor{"run-object": runObject{}},
+    CoreURL:        coreURL,
+})
+```
+
+`Preprocess` gets `factory.PreprocessCall` (the operator's args, signed links
+to any input `file`, resolved `credentials`, the target, platform, `os` and
+`arch`, and `PutFile` for a packed payload) and returns a
+`factory.PreprocessResult` (wire `Args` and optional `Ctx` bytes kept in core
+for `Postprocess`), or an error to fail the task before dispatch.
+`Postprocess` gets `factory.PostprocessCall` (what the minion returned, `Out`
+and `Data` inline or fetched by link, any `Ctx` from `Preprocess`, and
+`PutFile`) and returns `factory.PostprocessResult` (final `ok`/`err`/`exit` and
+optional replacements for `out`, `data` and `files`). Large output or data
+(> 16 KiB) is uploaded automatically via `upload_url`, and in tests
+`factorytest.Preprocess` and `factorytest.Postprocess` answer one call in
+process ([A factory's code](../../contracts/task-processing/#a-factorys-code)).
 
 ### Composite commands
 
@@ -162,17 +207,22 @@ err := factory.Run(ctx, factory.Config{
 })
 ```
 
-Run answers core's calls (`factory.compose`), each within its deadline,
-`MaxConcurrentDecisions` at once. `Compose` gets the call
-(`factory.ComposeCall`: its event, the task's args, the end that brought it,
-the ctx the task's decisions left) and returns a `factory.Decision`:
-`RunSubtasks`, `RunOwnOp`, `Cancel` or `Finish`, with `After` for a timer
-and `Ctx` for what the next call needs. The contract's page has a whole one
-([A factory's code](../../contracts/task-outsourcing/#a-factorys-code)). A
-call's helpers read an end's data and output when they came by link, fetch
-the files ends list, and put a file for the task (`PutFile`) that a later
-subtask may send. In tests, `factorytest.Compose` answers one call as Run
-would.
+Run answers core's calls (`factory.compose`), each with a context ending 1 s
+before the call's deadline, `MaxConcurrentDecisions` at once (`busy` past it or
+while stopping, not while draining). `Compose` (`factory.ComposerFunc` adapts a
+function) gets `factory.ComposeCall` by value (its event — `factory.Start`,
+`Ended`, `Timer` or `Stopped` — the task's args, the end that brought it, the
+ctx the task's decisions left) and returns a `factory.Decision` (zero value to
+wait; `RunSubtasks`, `RunOwnOp`, `Cancel`, `CancelOwnOp` or `Finish`, with
+`.After`, `.Ctx`, `.ClearCtx`, `.Status`, and for op-less finishes `.Out`,
+`.Data`, `.ResultOf`; an error replies `compose_failed`, an invalid decision
+`invalid_decision`). The contract's page has a whole one
+([A factory's code](../../contracts/task-outsourcing/#a-factorys-code)). On
+`ComposeCall`, `ReadCtx` decodes `ctx`, `Data` and `Out` read an end's data or
+output (inline or by link, up to 4 MiB), `ReadFile` and `Download` fetch an
+end's `files`, and `PutFile` uploads a file for a later subtask or large finish.
+In tests, `factorytest.Compose` (and `factory.ComposeOnce` without `testing.TB`)
+answers one call as Run would.
 
 ### Factory commands
 
@@ -191,16 +241,20 @@ err := factory.Run(ctx, factory.Config{
 })
 ```
 
-Run accepts core's calls (`factory.command`) at once,
-`MaxConcurrentCommands` at a time, and calls the command's `Run` with the
-task (`factory.CommandTask`: the command's args, the session and its build,
-the files and credentials the args name). What it writes to `Out` goes to
-core as it comes; it returns a `factory.CommandResult`, or an error, which
-fails the task. Its context ends when the task is stopped, when core no
+Run accepts core's calls (`factory.command`, and stops on
+`factory.command.cancel`) at once, `MaxConcurrentCommands` at a time, and calls
+the command's `Run` (`factory.FactoryCommandFunc` adapts a function) with
+`*factory.CommandTask`: `Out()` (`io.Writer`) and `Printf` stream output to
+core (batched every 250 ms / 16 KiB up to 4 MiB, with a 1-minute keepalive
+heartbeat); `File`, `Credential`, `CredentialList`, `BuildRequest`, `Artifact`,
+`ReadFile`, `Download` and `PutFile` read inputs and stage result files. It
+returns `factory.CommandResult{OK, Err, Exit, Data, Files}` (recording the task
+`done`, auto-uploading `Data` > 16 KiB), or a non-nil error, which ends the
+task `failed`. Its context ends when the task is stopped, when core no
 longer waits for it, or when the factory stops. The contract's page has a
 whole one ([A factory's code](../../contracts/factory-commands/#a-factorys-code)).
-In tests, `factorytest.Command` runs one task as Run would, filling in a
-session and its build when the call has none.
+In tests, `factorytest.Command` (with `factorytest.Session` and
+`factorytest.BuildOf`, or `factory.CommandOnce`) runs one task as Run would.
 
 ## The builder
 
@@ -280,12 +334,12 @@ func (b *builder) Build(ctx context.Context, job *factory.Job) (factory.Result, 
 | `Steps()` | The plan, as core got it. |
 | `HasCommand(id)` | Whether the minion is built with a command: the operator picked it, or the target requires it. Build in exactly the request's `commands`, or fail the build. |
 | `Step(id, message)` | Report the step of the plan the build is on; the log's lines from then on are the step's. |
-| `Log()`, `Logf` | The build log. factory-core sends it to core as it is written, line by line, each line with the step it was written in (before the first `Step`, the plan's first step's) and when ([`factory.build.log`](../../contracts/minion-build/#factorybuildlog)); the operators read it by step while the build runs. Its last 64 KiB also go with the result, for a core that does not take the live log. A line not ended yet goes when it ends, at the next `Step`, or when the build ends. |
-| `File(key)` | The file a `file` field names: the field's value is its id, the file is in `Request.Files`. |
+| `Log()`, `Logf` | The build log. factory-core sends it to core as it is written, line by line (lines > 4 KiB split on UTF-8 boundaries; batched every 250 ms in chunks up to 500 lines / 64 KiB, with a 4 MiB queue dropping oldest lines when behind, and up to 10 s final flush), each line with the step it was written in (before the first `Step`, the plan's first step's) and when ([`factory.build.log`](../../contracts/minion-build/#factorybuildlog)). Its last 64 KiB also go with the result, for a core that does not take the live log. A partial line flushes when `\n` arrives, when it reaches 4 KiB, when `Step` moves to a different planned step, or when the build ends. |
+| `File(key)` | The file a `file` field names: the field's value is its id, the file is in `Request.Files`. (For `credential` or `credential_list` build fields, read `job.Request.Credentials[id]` or `protocol.FieldCredentials(spec, val, job.Request.Credentials)`.) |
 | `ReadFile`, `Download` | Fetch a file from core, into memory (small files) or to a path on disk, its size and SHA-256 checked; nothing is left at the path when it fails. |
 | `UploadArtifact` | Spool the artifact to a temporary file, refuse one over the request's `max_size` (`artifact_too_large`), and upload it to core with its length; its size and SHA-256 go into the result. A second upload replaces the first. |
 
-`Build` must return when `ctx` ends: the build was cancelled, ran out of
+All `*factory.Job` methods are safe for concurrent use. `Build` must return when `ctx` ends: the build was cancelled, ran out of
 time, or the factory is stopping. Key material, secret values and files are
 only for the build: never in the factory's logs, progress messages or the
 build log, and never kept after it.
@@ -310,8 +364,10 @@ always as an attachment.
 A build that returns no error after `UploadArtifact` succeeded. An error
 fails it: `factory.Fail(code, message)` with a code of the factory's own
 (`^[a-z0-9][a-z0-9_.-]{0,62}$`), and any other error as `build_failed`.
-`factory.Result` carries up to 32 `Warnings`, shown with the build. The SDK
-reports these codes itself:
+`factory.Result` carries up to 32 `Warnings` (each 1,000 bytes at most; a
+longer warning fails the build as `invalid_result`), shown with the build. The SDK
+reports these codes itself (`factory.CodeBuildFailed`, `CodeNoArtifact`,
+`CodeInvalidResult`, `CodeTimeout`, `CodeShutdown`, `CodePanic`):
 
 | Code | When |
 |---|---|
@@ -327,10 +383,11 @@ The SDK takes care of the rest of the contract. It refuses a request that
 does not fit the schema (`validation_failed`; `unsupported_version` for
 another schema version) and builds over the limit or while draining
 (`busy`). It answers a repeated request with the same plan without building
-again, remembering a build for an hour past its deadline. It stops a build
-when core cancels it or answers its progress with `not_found`. It sends the
-result until core replies or the deadline passes: each attempt 10 s,
-retries from 1 s doubling to 30 s.
+again, remembering a build for an hour past its deadline (and re-delivering
+its result if needed). It stops a build when core cancels it or answers its
+progress or live log with `not_found`. It sends the result until core replies
+(stopping immediately on an error reply) or the deadline passes: each attempt
+10 s, retries from 1 s doubling to 30 s.
 
 ## What core sends
 
@@ -341,11 +398,13 @@ before the builder sees it:
 | Field | What it is | In the minion |
 |---|---|---|
 | `build_id` | The identity of the build and of the minion. | Yes: the minion's first message goes under it. |
+| `target`, `platform`, `schema_version` | Which target and `os/arch` to build, against which schema version. | As the compilation target. |
 | `crypto` | The suite and the minion's keys, fresh for each build. | Yes, and nowhere else. |
 | `connections` | In the order the minion tries them: each one's settings as an endpoint export (`endpoint.params`, by the channel's field keys, defaults filled in), the factory's own `values` for it, its `failover`, and its `max_message`. | Yes. |
 | `failover` | The build's failover policy, sent whatever the schema says. | For a schema that declares `failover`. |
 | `commands` | The ids of the commands the minion is built with. | Yes, by their `op`s: these and no others. |
 | `max_tasks`, `compression`, `session_id` | The minion's starting limit of tasks, the algorithm it packs with, the persisted session it claims: for a schema that declares `max_tasks`, `compression` (unless the operator turned it off), `persisted_sessions` (for a build with one). | Yes. |
+| `error_codes` | Drawn exit codes for non-fixed error codes when `error_codes_per_build` is on (`job.Request.ExitCode(code)`). | Yes (not part of `minion_config`: baked in separately). |
 | `envelope` | The target's envelope, present when it is not `cbor`. | Yes. |
 | `values`, `files`, `credentials` | Every field with a value or a default; the files and credentials they name. | The factory's choice. A file's bytes are the factory's to handle. |
 | `minion_config` | For a schema that declares `minion_config`: the settings above, numbered ([below](#the-minion-config)). | The factory's choice. |
@@ -387,8 +446,9 @@ for its fields. It holds the build id, the keys, the envelope, the
 connections (channel, schema version, kind 1 to 4, the endpoint's settings
 and the factory's parameters by number, failover, largest message), the
 failover policy, the commands' `op`s, max tasks, compression, the persisted
-session and the build's values; never a file, a link, the deadline or an
-endpoint's name. The SDK checks it with the rest of the request: present
+session and the build's values; never a file, a link, the deadline, an
+endpoint's name or `error_codes` (bake `job.Request.ErrorCodes` separately when
+`error_codes_per_build` is declared). The SDK checks it with the rest of the request: present
 exactly when the schema declares it, readable, and this build's.
 
 What goes into the minion stays the factory's decision. A minion in Go can
@@ -443,16 +503,19 @@ req.Values["icon"] = icon.ID
 req.Artifact = protocol.ArtifactUpload{} // the store's, filled in by Run
 
 out := factorytest.Run(t, buildSchema, &builder{}, st, req)
-// out.Steps, out.Progress, out.Result: what core would have received.
+// out.Steps, out.Progress, out.Log, out.Result: what core would have received.
 // out.Artifact: the bytes uploaded (nil when the build failed).
 ```
 
 `factorytest.Run` fills in what core adds when the request leaves it out (a
-build id, the artifact's upload link and `max_size`, a deadline a minute
-away) and fails the test when the request does not fit the schema, as the
-factory would refuse it. `factorytest.Build` returns only the result and the
-artifact. The store serves files and takes the artifact at absolute URLs: a
-link that is a path on core's address does not work there.
+build id, the artifact's upload link and `max_size` — 64 MiB in `factorytest`,
+a deadline a minute away) and fails the test when the request does not fit the
+schema, as the factory would refuse it (use `factory.BuildOnce` without
+`testing.TB` to test refusals). `factorytest.Build` returns only the result and
+the artifact. `Store` also offers `Artifact`, `Link`, `UploadURL`, `Put` and
+`BuildArtifact` for composite and factory command tests. The store serves files
+and takes the artifact at absolute URLs: a link that is a path on core's
+address does not work there.
 
 ### A request as core sends it
 
@@ -470,8 +533,8 @@ func coreRequest(t *testing.T) protocol.BuildRequest {
     r := protocol.BuildRequest{
         BuildID: "5b0c4f6e-8a1d-4c2b-9e7f-3d2a1b0c9e8f", Target: "windows-exe", Platform: "windows/amd64",
         SchemaVersion: buildSchema.Version,
-        // The values over the fields' defaults, as core sends them.
-        Values: protocol.ResolveFieldValues(buildSchema.TargetFields(target), map[string]any{
+        // The values over the platform's fields' defaults, as core sends them.
+        Values: protocol.ResolveFieldValues(buildSchema.PlatformFields(target, "windows/amd64"), map[string]any{
             "kill_date": "2027-01-31T00:00:00Z", "guardrails": []any{"no_debugger"},
         }),
         // What a build that names no commands gets.
@@ -538,8 +601,9 @@ self-signed certificate).
 1. **Run the factory** on that network (its `docker-compose.yml` joins
    `logos-core_logos` as an external network):
    `LOGOS_CORE_BASE_URL=http://logos-core-dev:8002`,
-   `RABBITMQ_HOST=logos-rabbitmq`, and RabbitMQ's user and password from
-   core's `.env` (`RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS`). On the
+   `RABBITMQ_HOST=logos-rabbitmq`, and `RABBITMQ_USER` / `RABBITMQ_PASSWORD`
+   set to the user and password from core's `.env` (`RABBITMQ_DEFAULT_USER`,
+   `RABBITMQ_DEFAULT_PASS`). On the
    host instead, RabbitMQ is on `localhost:5672` and core is reached through
    its front, `http://localhost:8080`.
 2. **Give it an instance id of its own.** Core keys registrations by
@@ -567,9 +631,12 @@ self-signed certificate).
 
 1. **One instance id per process**, and a fixed `module_name` for the kind.
 2. **A valid schema**, checked in a test with `protocol.ValidateBuildSchema`.
-   Every channel, field (`file` fields too) and connection parameter has a
-   `num`, every command an `op` and each of its params a `num`; once given,
-   a number stays its field's or command's. A field or target removed,
+   Every channel, build field (`file` fields too) and connection parameter has
+   a `num`, every minion command an `op` (save a composite with no op of its
+   own) and each param going to the minion a `num` (omitted on op-less
+   composites, core's own action params, `factory_commands`, and `params`
+   paired with `wire_params`); once given, a number stays its field's or
+   command's. A field or target removed,
    renamed or given another meaning raises `version`; a command retired or
    renamed stays, marked [`legacy`](../../contracts/minion-build/#legacy-commands),
    beside its successor's new `id` and `op`.
@@ -581,8 +648,8 @@ self-signed certificate).
    `commands` and no other, or fail the build.
 6. **The keys and settings into the artifact**: `build_id`, the keys, the
    connections in order with their `max_message`, the commands' `op`s, and
-   `max_tasks`, `compression`, `session_id` and `failover` where the schema
-   declares them.
+   `max_tasks`, `compression`, `session_id`, `failover` and `error_codes` where
+   the schema declares them.
 7. **Nothing secret outside the artifact**: no key, secret value or file in
    logs, progress messages or the build log, and nothing kept after the
    build.

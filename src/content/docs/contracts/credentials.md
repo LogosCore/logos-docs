@@ -46,9 +46,9 @@ They are taken where what holds the values belongs to an operation, as
 credentials do: a [connection schema](../minion-connection/)'s fields (an
 endpoint's) and its targets' fields, and a [build
 schema](../minion-build/#field-types-for-builds)'s fields, connection
-parameters and command params. A management manifest that declares one is
-refused: a module's settings are no operation's. Nor is either a status
-value's type.
+parameters, command params and [factory command](../factory-commands/) params.
+A management manifest that declares one is refused: a module's settings are no
+operation's. Nor is either a status value's type.
 
 ## What core checks
 
@@ -65,9 +65,9 @@ is warned about too. Either way the next use finds it unusable:
 | Where | When the credential is resolved | A credential gone or of a type the field does not take |
 |---|---|---|
 | A target's values | at every call and open: an edit reaches the next one | the target needs editing (checked before each call), or is refused |
-| An endpoint's params | with each call and open, and into each build | as for a target, and a build fails |
-| A build's values and connection values | when a factory is offered the build; core records each credential's revision | the build fails, `credentials` |
-| A command's params | when the task is queued: the task carries them | the task is not queued |
+| An endpoint's params | with each call and open; copied into a build's connection settings when the build is made | as for a target |
+| A build's values, connection values and copied connection settings | when a factory is offered the build; core records each credential's revision | if deleted, the build fails (`credentials`); if converted to a type `accept` refuses, no instance accepts the request (waits until timeout, or fails `minion_config`) |
+| A command's or factory command's params | when the task is queued (`factory.command` resolves and passes them in `credentials`) | the task is not queued |
 
 ## What a module gets
 
@@ -75,10 +75,14 @@ The ids stay where core keeps the values; the credentials travel beside
 them, by id, so a module checks values against its schema as before:
 
 - A **build request** has `credentials`: the credentials its `values`, its
-  connections' `values` and their endpoints' `params` name, by id (JSON:
+  connections' `values` and their endpoints' `params` name, by id, 64 at most
+  (`MaxGivenCredentials`; JSON:
   [`factory.build`](../minion-build/#factorybuild)).
+- A **factory command request** has `credentials`: the credentials its `args`
+  name, by id, 64 at most (JSON:
+  [`factory.command`](../factory-commands/#factorycommand)).
 - A **link `call` or `open`** has key 12, `credentials`: the credentials its
-  values name, by id (CBOR, [the control
+  values name, by id, 64 at most (CBOR, [the control
   link](../channel-core-connections/#the-control-link-and-connection-sockets-formats)).
 
 `protocol.FieldCredentials(field, value, given)` reads a field's: the
@@ -147,8 +151,9 @@ password) marks it valid the same way.
 - **Ids where the values are kept, credentials beside them when sent.** The
   values a module's schema checks stay ids on both sides, so the schema
   check is the same in core and in the module; the credentials come beside
-  the values, as a build request's files do. Only a task carries them in
-  place of the ids: a minion has no one to look them up with.
+  the values in a build request, a factory command request and a link frame,
+  as a build request's files do. Only a minion's task (and a minion config)
+  carries them in place of the ids: a minion has no one to look them up with.
 - **Resolved at use.** A target's credentials are resolved for every call,
   so a credential edited (rotated, its passphrase added) reaches every
   target at the next call. A build resolves them once: the artifact keeps

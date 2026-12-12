@@ -184,18 +184,21 @@ beside its control-plane session, as a channel keeps its [control
 link](../../channel-core-connections/#the-control-link-and-connection-sockets-formats):
 `GET /api/factory/link`, with `Logos-Factory-Instance` and the instance's
 [link secret](../../module-lifecycle/#the-link-secret) (`Logos-Link-Secret`),
-behind the same registration gate (an instance not registered, dead or
-blocked, or a handshake without its secret, gets **403**; a newer link
-replaces the instance's own only with it). Frames are binary CBOR maps with numbered keys, key 0 the frame's
-type; liveness is the control link's (pings every 30 seconds, a socket
-silent for 90 dropped), and the factory opens it again, backing off.
+behind the same registration gate (**400** when `Logos-Factory-Instance` is
+missing, **403** for an instance not registered, dead, blocked, not a factory,
+or without its secret, **503** when the registry check cannot run; a newer link
+replaces the instance's own only with the secret). Frames are binary CBOR maps
+with numbered keys, key 0 the frame's type; liveness is the control link's
+(pings every 30 seconds with a 30-second pong wait, a socket silent for 90
+dropped), and the factory opens it again, backing off from 1 s to 30 s (reset
+once a link stays up a minute).
 
 | Frame | Direction | Keys |
 |---|---|---|
 | `inbound` (1) | core → factory | 1 request id; 2 the build id (16 bytes); 3 the id the message came under (16 bytes); 4 the bytes: the payload as the channel gave it (the factory's suite), or the plaintext core opened (its envelope alone); 5 deadline in milliseconds; 6 keys, to a factory's suite only: the candidate key materials, in order, 1 to 5; 7 layers: `[1]` the suite, `[2]` the envelope, `[1, 2]` both |
 | `outbound` (2) | core → factory | 1, 2, 3; 4 the bytes: the message in CBOR (the factory's envelope), or the plaintext core's envelope wrote (its suite alone); 5; 6 keys: the one material of the id; 7 layers |
 | `keys` (4) | core → factory | 1, 2; 5; 8 for: a build 1, a stage 2; 9 the `stage` item's `key`, for a stage |
-| `answer` (3) | factory → core | 1 request id; then one of: 2 the bytes (`inbound`: the message in CBOR, or the plaintext for core's envelope; `outbound`: the payload, or the plaintext its envelope wrote, which core seals); 3 which of key 6's materials opened it, its index from 0 (`inbound`, a factory's suite); 10 the material, and 11 the wrapped material for a stage (`keys`); or 4 a failure, `{1: kind, 2: message}`: not opened 1 (no key fits, or a check failed), not a message 2 (it opened, and does not decode), refused 3 (a stage key it does not take), other 4 |
+| `answer` (3) | factory → core | 1 request id; then one of: 2 the bytes (`inbound`: the message in CBOR, or the plaintext for core's envelope; `outbound`: the payload, or the plaintext its envelope wrote, which core seals); 3 which of key 6's materials opened it, its index from 0 (`inbound`, a factory's suite); 10 the material, and 11 the wrapped material for a stage (`keys`); or 4 a failure, `{1: kind, 2: message}` (`message` UTF-8, 512 bytes at most): not opened 1 (no key fits, or a check failed), not a message 2 (it opened, and does not decode), refused 3 (a stage key it does not take), other 4 |
 
 - **One call per message each way**, whatever the factory translates: it
   runs its layers in order and hands back what core's next step takes, so
@@ -221,9 +224,10 @@ silent for 90 dropped), and the factory opens it again, backing off.
   answers come in any order.
 - **factory-core keeps the link** (`pkg/codeclink`): a factory gives
   `factory.Config` a `Codec`, three methods (`Inbound`, `Outbound`, `Keys`),
-  and core's base URL (`CoreURL`), and Run keeps the link open, answering
-  each call within its deadline. `NotOpened`, `NotMessage` and `Refused` are
-  the failures core tells apart; any other error goes as other.
+  and core's base URL (`CoreURL`), and Run keeps the link open, answering up to
+  64 concurrent calls (`DefaultMaxCalls`; calls past it get failure `other`)
+  within each call's deadline. `NotOpened`, `NotMessage` and `Refused`
+  construct the failures core tells apart; any other error goes as other.
   `codeclink.Answer` runs one call in process, and `factorytest.NewCore` is
   core's end of a real link, for a factory's tests.
 
@@ -348,6 +352,8 @@ core starts waits, and what the minion sends is refused.
 | Candidate keys in an `inbound` call | 5: the id's own and a persisted session's last 4 replaced |
 | Frames under one id that do not open through a factory's suite | 8, then one every 2 seconds; past that refused without a call |
 | A factory link frame | the message limit grown by the most a codec may declare, plus 64 KiB: 3 215 360 B |
+| A failure's `message` on the link | 512 bytes UTF-8 (`MaxLinkFailureMsg`) |
+| Concurrent calls on a `codeclink` link | 64 by default (`DefaultMaxCalls`) |
 | A JSON integer | ±(2⁵³ − 1) |
 
 ## In the protocol package
@@ -356,12 +362,12 @@ core starts waits, and what the minion sends is refused.
 
 | Go | What |
 |---|---|
-| `BuildSchema.Envelope`, `.Codec` (`BuildCodec`); `BuildTarget.Crypto`, `.Envelope`; `BuildRequest.Envelope` | the declarations; `ValidateBuildSchema` checks names and `codec` |
-| `BuildSchema.TargetCodec`, `Codec.Layers`, `.Agentless`; `BuildCodec.Bound`, `.CallTimeout` | a target's codec, what its factory translates, the size bound, the call's timeout |
-| `ValidateCodecOwner(schema, module)`, `ValidateAgentlessCodecs(schema, isAgentless)` | the checks that need the module or the channels' schemas: core's at registration |
-| `JSONEnvelope`, `CBOREnvelope`, `CoreEnvelope(name)` | core's envelopes: a message or an item, CBOR to the envelope's form and back |
-| `PackIn`, `UnpackIn`, `UnpackRoomIn`, `UnpackItemsIn` | packing in either envelope; `Pack` and the rest are CBOR's |
-| `FactoryCall`, `FactoryAnswerFrame`, `EncodeFactoryCall`, `DecodeFactoryAnswer` (and back), `FactoryLinkPath`, `HeaderFactoryInstance` | the factory link's frames and their checks (`ValidateFor`: an answer against its call) |
+| `BuildSchema.Envelope`, `.Codec` (`BuildCodec.Validate`), `.Translates`, `.FactoryCodecs`; `BuildTarget.Crypto`, `.Envelope`; `BuildRequest.Envelope`; `IsFactoryCodec`, `CodecOwner` | the declarations (`EnvelopeCBOR`, `EnvelopeJSON`, `CoreEnvelopes`, `CoreSuites`); `ValidateBuildSchema` checks names and `codec` (`MinCodecGrowth`..`MaxCodecKeySize`) |
+| `BuildSchema.TargetCodec`, `Codec.Layers`, `.Translated`, `.Agentless`; `BuildCodec.Bound`, `.CallTimeout` | a target's codec (`CodecLayerSuite`, `CodecLayerEnvelope`), what its factory translates, the size bound, the call's timeout |
+| `ValidateCodecOwner(schema, module)`, `ValidateAgentlessCodecs(schema, isAgentless)` | `ValidateCodecOwner` runs at registration and in `factory.Run`; `ValidateAgentlessCodecs` checks a schema against channel kinds (core enforces agentless compatibility when creating a build) |
+| `MessageEnvelope`, `JSONEnvelope`, `CBOREnvelope`, `CoreEnvelope(name)` | core's envelopes: a message or an item, CBOR to the envelope's form and back |
+| `PackIn`, `UnpackIn`, `UnpackRoomIn`, `UnpackItemsIn`, `UnpackItemsRoomsIn` | packing in either envelope; `Pack` and the rest are CBOR's |
+| `FactoryCall`, `FactoryAnswerFrame`, `CodecFailure`, `EncodeFactoryCall`, `DecodeFactoryCall`, `EncodeFactoryAnswer`, `DecodeFactoryAnswer`, `FactoryLinkPath`, `HeaderFactoryInstance`, `HeaderLinkSecret`, `MaxFactoryFrameSize`, `MaxLinkFailureMsg` | the factory link's frames (`FactoryInbound`, `FactoryOutbound`, `FactoryKeys`, `FactoryAnswer`, `CodecFailNotOpened`..`CodecFailOther`) and their checks (`Validate`, `ValidateFor`) |
 
 ## In core
 
@@ -370,7 +376,7 @@ core starts waits, and what the minion sends is refused.
 | Where | What |
 |---|---|
 | `pkg/factorylink` | The hub: a link per factory instance, a call to the one with the fewest waiting, answers by request id checked against their call; no link, a dropped link or no answer in time is the factory not answering |
-| `GET /api/factory/link` (`controller/factory_link.go`) | The endpoint, behind the sync call's registration gate: 403 for an instance that is not a registered factory |
+| `GET /api/factory/link` (`controller/factory_link.go`) | The endpoint, behind the sync call's registration gate: 400 without `Logos-Factory-Instance`, 403 for an instance that is not a registered factory or lacks its link secret, 503 if the gate check fails |
 | `pkg/minionsync/codecs.go` | `readMessage` and `writeMessage`, which every message goes through (a sync call, a socket, a push, a call to a bind minion): core's layers, one factory call each way for the factory's; candidate keys and replaced holders; a stage's keys; the session's `codecDownSince`; `planLimit`; `FactoryUp`, what waited going when a link opens (the hub's `OnUp`); the limit on frames that do not open |
 | `pkg/builds` | A target's codec kept on the build (`envelope`, `codec`), a factory suite's keys asked at the offer, the request's `envelope`, a codec an agentless kind cannot speak refused |
 | Registration | A suite without a dot core does not implement, and a factory's name of another module, refused |

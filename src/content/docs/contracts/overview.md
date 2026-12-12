@@ -18,8 +18,9 @@ module against them, start with the guides:
 | **Connection sockets** | a WebSocket per minion connection (`/api/channel/connection`) | sealed frames both ways (`reverse-persistent`, `bind-persistent`) | [Connections](../channel-core-connections/) |
 | **The control link** | a WebSocket per channel instance (`/api/channel/link`) | core's calls and opens (`bind-call`, opening `bind-persistent`) | [Connections](../channel-core-connections/) |
 | **The factory link** | a WebSocket per factory instance that translates a codec (`/api/factory/link`) | messages to translate, and keys | [Codecs](../minion-messages/codecs/) |
-| **The control plane** | RabbitMQ (AMQP) | lifecycle, management, the live log tail, builds, events | [AMQP Envelope](../amqp-envelope/), [Routing](../amqp-conventions/) |
+| **The control plane** | RabbitMQ (AMQP) | lifecycle, management, the live log tail, builds, composite commands, factory commands, file distribution, events | [AMQP Envelope](../amqp-envelope/), [Routing](../amqp-conventions/) |
 | **Build files** | HTTP, links core hands each build | a build's files to its factory, its artifact to core | [Minion Build](../minion-build/#build-files) |
+| **Task transfers** | HTTP, links core hands a task's calls (`/api/factory/tasks/…`) | a task's output, data, files, build files and artifact between core and its factory | [Task Outsourcing](../task-outsourcing/#what-travels-and-how), [Factory Commands](../factory-commands/#factorycommand) |
 | **Distributed files** | HTTP, the link core hands a channel's granted fetch | an operation file to the channel instance that distributes it | [File Distribution](../file-distribution/#asking-for-a-file) |
 
 - The first three are the **data plane**. They carry a minion's sealed frames
@@ -45,6 +46,7 @@ servers depending on the operation:
 | Log tail control | core → module | **module** (same queue) | `mgmt.logs.start`, `mgmt.logs.stop` |
 | Log batches | module → core | — (pub/sub on `logos.module.logs`) | live log records, while a stream is open |
 | Builds | core → factory | **factory** (its `rpc_queue`) | `factory.build`, `factory.build.cancel` |
+| Task processing ([Task Processing](../task-processing/)) | core → factory | **factory** (its `rpc_queue`) | `factory.preprocess`, `factory.postprocess` |
 | Composite commands ([Task Outsourcing](../task-outsourcing/)) | core → factory | **factory** (its `rpc_queue`) | `factory.compose` |
 | Factory commands ([Factory Commands](../factory-commands/)) | core → factory | **factory** (its `rpc_queue`) | `factory.command`, `factory.command.cancel` |
 | Build reports | factory → core | **core** (`logos.core.rpc`) | `factory.build.progress`, `factory.build.log`, `factory.build.result` |
@@ -66,9 +68,9 @@ graph LR
     CH -- "sync call, control link, connection sockets" --> CS
     CH -- "AMQP: register, heartbeat, log batches, file fetches" --> CS
     CS -- "AMQP RPC: management, log tail, file distribution" --> CH
-    FA -- "AMQP: register, heartbeat, build progress and result" --> CS
-    CS -- "AMQP RPC: factory.build, cancel, management, log tail" --> FA
-    FA -- "HTTP: build files, artifact. Factory link: codecs" --> CS
+    FA -- "AMQP: register, heartbeat, build progress/log/result, factory.command reports" --> CS
+    CS -- "AMQP RPC: factory.build, factory.compose, factory.command, cancel, management, log tail" --> FA
+    FA -- "HTTP: build and task files, artifact. Factory link: codecs" --> CS
 ```
 
 ## Shared rules
@@ -112,7 +114,8 @@ Every contract in this section follows the same baseline:
 | [Connections](../channel-core-connections/) | The connection kinds, the control link, connection sockets, targets, failover | Channel ↔ Core | Built |
 | [Agentless Channels](../agentless-channels/) | `bind` kinds whose channel acts as the minion | Channel ↔ Core | Built |
 | [File Distribution](../file-distribution/) | Channels that hand out the files operators keep in an operation, by the files' distribution strategies: the params a channel declares, what core tells it, the files it asks for | Channel ↔ Core | Built |
-| [Minion Build](../minion-build/) | Build schemas, builds, the minion config, minion error codes | Core ↔ Factory | Built; `structured` params a draft |
+| [Minion Build](../minion-build/) | Build schemas, builds, the minion config, minion error codes | Core ↔ Factory | Built |
+| [Task Processing](../task-processing/) | Command `preprocess` and `postprocess` hooks: a factory prepares a task's wire args and files before dispatch, and turns the minion's raw output into the task's result after | Core ↔ Factory | Draft |
 | [Task Outsourcing](../task-outsourcing/) | Composite commands: their factory's code runs the session's other commands as subtasks, before and after the command's own op | Core ↔ Factory | Built |
 | [Factory Commands](../factory-commands/) | Commands a factory runs itself, never a minion, in every session of its builds | Core ↔ Factory | Built |
 | [Credentials](../credentials/) | Credential fields, what a module gets, the logins a channel reports | Core → Channel, Factory, Minion | Built |
