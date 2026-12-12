@@ -409,9 +409,6 @@ tunnel_datagram = {     ; of an icmp stream
 - **DNS inside the routes**: the client pointing the machine's resolver at a
   server in the minion's networks for some domains (`corp.local` at
   `10.0.0.1`), a param of the tunnel's.
-- **A core whose certificate the machine does not trust** (a self-signed
-  one): the command carrying its fingerprint (`--pin sha256:…`), from
-  core's settings.
 - **A full tunnel** (a default route: all of the machine's traffic out of
   the minion's host): refused now; the client's own link to core would have
   to stay out of it.

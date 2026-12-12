@@ -56,7 +56,7 @@ tunnel goes, what the minion lends; what core puts in front is the task's
 
 | Action | The minion | Fronts (`front`), the first the default |
 |---|---|---|
-| **`tunnel`** | connects from its host wherever each stream's `tunnel` says, or runs the process it says | `socks`: core's [SOCKS](#socks) proxy · `http`: its [HTTP proxy](#http-proxy) · `forward`: a [port forward](#port-forward) to `host:to` · `terminal`: a [terminal](#terminal), a process for each connection |
+| **`tunnel`** | connects from its host wherever each stream's `tunnel` says, or runs the process it says | `socks`: core's [SOCKS](#socks) proxy · `http`: its [HTTP proxy](#http-proxy) · `forward`: a [port forward](#port-forward) to `host:to` · `terminal`: a [terminal](#terminal), a process for each connection · `vpn`: a [VPN](../../vpn-front/) · `rdp`, `vnc`, `ssh`, `telnet`: the [desktops](../../tunnel-fronts/#desktops) |
 | **`reverse_tunnel`** | listens at `bind:listen`, TCP or (`udp`) UDP, and opens a stream for each connection that comes there | a forward, its one front, which no param names: core connects each to `host:to` from its network ([Reverse port forward](#reverse-port-forward)); reverse SOCKS was dropped ([Design notes](#design-notes)) |
 
 **Core's params.** Core adds its own to every command of a tunnel action,
@@ -66,8 +66,8 @@ The form and the console's command line take them as any param.
 
 A `tunnel`'s apply by its front (each one's [`when`](../../module-management/#fields)):
 the form shows only those of the front picked, and one given with another
-front is refused as the task is queued (`host: only when front is
-forward`), with no default filled in. Those seldom changed (`advanced`) are
+front is refused as the task is queued (`host: only when front is forward,
+rdp, vnc, ssh or telnet`), with no default filled in. Those seldom changed (`advanced`) are
 under the form's **More options**, folded. On the console's command line,
 words fill the params in the form's order, passing over those that do not
 apply, and an optional one takes a word only when it is one of its values:
@@ -77,7 +77,8 @@ apply, and an optional one takes a word only when it is one of its values:
 | Core's | With front | |
 |---|---|---|
 | `front` | (a `tunnel`'s) | one of `socks`, `http`, `forward`, `terminal`, `vpn`, and the [desktops](../../tunnel-fronts/#desktops) `rdp`, `vnc`, `ssh` and `telnet` (an enum): what core puts in front. The terminal is offered where the command opens `process`, the desktops where core has a guacd and the command opens `tcp`. A `reverse_tunnel` has none: its one front is a forward. |
-| `port` | any | a `tunnel`'s: the operational port core listens on, 0 for any free one |
+| `port` | `socks`, `http`, `forward`, `terminal`, desktops | a `tunnel`'s: the operational port core listens on, 0 for any free one (a `vpn` has none: its client comes over core's own address) |
+| `routes` | `vpn` | a [VPN](../../vpn-front/)'s networks, required: 1 to 64 CIDRs (`10.0.0.0/24`, `fd00:1::/64`) that `logos-vpn` routes on the operator's machine, changeable live |
 | `host`, `to` | `forward`, desktops | a forward's destination, or a desktop's server: reached from the minion's host (a `tunnel`), or from core's network (a `reverse_tunnel`'s, both required); a name or an address, a port from 1 to 65535 (a desktop's: none for its protocol's, 3389 RDP, 5900 VNC, 22 SSH, 23 Telnet). The minion never learns a reverse one's; a `tunnel`'s each stream's `tunnel` item names. |
 | `path` | `forward` | a `tunnel`'s forward to a [unix socket or a named pipe](#unix-sockets-and-named-pipes), instead of `host` and `to`: offered where the command opens `unix` or `pipe` |
 | `source` | `socks`, `http`, `forward`, `vpn`, desktops | a `tunnel`'s: the address of the minion's host its TCP streams go from (an IP), on a host with two networks: offered where the command opens `source`. More options. |
@@ -92,7 +93,7 @@ apply, and an optional one takes a word only when it is one of its values:
 |---|---|
 | `bind`, `listen`, `udp` | a `reverse_tunnel`'s, numbered: where the minion listens, and whether for UDP datagrams, which it reads from its task; `udp` in a command that opens `udp` alone (required there, refused elsewhere) |
 | `timeout`, `max_streams` | each with a default: how long a connect may take, how many streams at once (below). A factory may put them under More options (`advanced`). A `tunnel`'s `timeout` applies with every front but `terminal`, which connects to nothing. |
-| `opens` | what its minion opens, and how: `tcp`, and `udp` (a `tunnel`'s UDP associations, a `reverse_tunnel`'s UDP listener); a `tunnel`'s `unix` and `pipe` (a forward to a path), `source` and `tls`, `process` (the [terminal](#terminal) front) and `accept` (SOCKS5 [`BIND`](#socks)); a command that says none, `tcp` alone. A build's target narrows it (its own `opens`: a Linux build has no pipes). Core opens nothing else through it, and offers only the params it opens: a SOCKS `UDP ASSOCIATE` through one that opens no `udp` is refused (command not supported), and a reverse tunnel's `udp` as the task is queued. |
+| `opens` | what its minion opens, and how: `tcp`, and `udp` (a `tunnel`'s UDP associations, a `reverse_tunnel`'s UDP listener); a `tunnel`'s `unix` and `pipe` (a forward to a path), `source` and `tls`, `process` (the [terminal](#terminal) front), `accept` (SOCKS5 [`BIND`](#socks)) and `icmp` (a [VPN](../../vpn-front/)'s pings); a command that says none, `tcp` alone. A build's target narrows it (its own `opens`: a Linux build has no pipes). Core opens nothing else through it, and offers only the params it opens: a SOCKS `UDP ASSOCIATE` through one that opens no `udp` is refused (command not supported), and a reverse tunnel's `udp` as the task is queued. |
 | Needs result | none: the task's view is core's (the port's address and its streams) |
 | `kinds` | The command's [`kinds`](../../minion-build/#commands) leave out those its minion cannot keep a socket open over between messages: a `bind-call` page keeps nothing between calls, so its factory leaves `bind-call` out. |
 
@@ -638,7 +639,7 @@ sequenceDiagram
   what core's network reaches, core's own services among them.
 - **Limits on both sides.** The minion resets a connection past
   `max_streams` without opening a stream; core answers one past it not
-  allowed (5). A `tunnel` with `udp` is answered failed (6): TCP only.
+  allowed (5).
 - **Sent twice, safely.** The minion sends its `tunnel` again after 5 s
   with no reply, and gives up after `timeout` and 30 s more, resetting the
   connection and sending a reset close. A `tunnel` again for a stream core

@@ -103,7 +103,7 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`edit_connection`](#edit_connection) | `conn` (int), `connection` (structured) | none | a session's connection: Edit |
 | [`add_connection`](#add_connection) | `connection` (structured) | none | a session's connections: Add connection |
 | [`remove_connection`](#remove_connection) | `conn` (int) | none | a session's connection: Remove |
-| [`tunnel`](#tunnel) | nothing of the command's; core adds `front`, `port`, `host`, `to`, `stop_idle`, `cap`, and where the command opens them `path`, `source`, `tls`, `program`, `args`, `rows`, `cols` | none | the session's commands: core opens an operational port, a SOCKS proxy, an HTTP proxy, a forward to `host:to` or a terminal in front |
+| [`tunnel`](#tunnel) | nothing of the command's; core adds `front`, `port`, `routes`, `host`, `to`, `credential`, `stop_idle`, `cap`, and where the command opens them `path`, `source`, `tls`, `program`, `args`, `rows`, `cols` | none | the session's commands: core puts a SOCKS proxy, an HTTP proxy, a forward, a terminal, a VPN or a desktop in front |
 | [`reverse_tunnel`](#reverse_tunnel) | `bind` (string), `listen` (int); `udp` (bool) in a command that opens `udp`; core adds `host`, `to`, `stop_idle`, `cap` | none | the session's commands: the minion listens at `bind:listen`, core connects each connection there to `host:to` (with `udp`, sends each source's datagrams on) |
 | [`delegate`](#delegate) | nothing of the command's (each of its params has a default); core adds `stop_idle` | none | core, when a target that names the session as its delegate needs one; the session's commands |
 | [`reverse_delegate`](#reverse_delegate) | nothing (its params are the factory's: where it listens); core adds `stop_idle` | none | the session's commands |
@@ -1705,19 +1705,25 @@ connection as [`switch_connection`](#switch_connection) does.
 ## tunnel
 
 A tunnel through the minion's host ([Tunnels](../minion-messages/tunnels/)):
-core opens an operational port when the task is queued, and puts the
-task's front in front of it, the operator's pick: `socks` (core's SOCKS
-proxy, the default; `BIND` too where the command opens `accept`), `http`
-(its HTTP proxy), `forward` (every connection a stream to `host:to`) or
-`terminal` (every connection a process on the minion's host, raw on the
-port or in the web app). The task runs until stopped, its streams going as
-tunnel items. No result: the task's view is core's.
+core puts the task's front in front of it, the operator's pick: `socks`
+(core's SOCKS proxy, the default; `BIND` too where the command opens
+`accept`), `http` (its HTTP proxy), `forward` (every connection a stream to
+`host:to`), `terminal` (every connection a process on the minion's host,
+raw on the port or in the web app), `vpn` ([VPN Front](../vpn-front/):
+`logos-vpn` routing `routes` over core's own address, with no operational
+port) or a desktop (`rdp`, `vnc`, `ssh` or `telnet`,
+[Desktops](../tunnel-fronts/#desktops), where core has a guacd). For every
+front except `vpn`, core opens an operational port when the task is queued.
+The task runs until stopped, its streams going as tunnel items. No result:
+the task's view is core's.
 
 - **Core adds its own params** to every command of the action, beside the
   command's (the protocol's `CommandAction.Adds`): `front` (an enum),
-  `port` (an `int`: 0 for any free one), `host` (a `string`: a name, which
-  the minion resolves, or an address) and `to` (an `int`: the port), a
-  forward's destination, which core checks, and `cap` (bytes a second each
+  `port` (an `int`: 0 for any free one), `routes` (a `string_list`: a VPN's
+  networks as CIDRs, required for `vpn`), `host` (a `string`: a name, which
+  the minion resolves, or an address) and `to` (an `int`: the port; none on
+  a desktop for its protocol's default), `credential` (a desktop's login: a
+  `PLAINTEXT` password or, for SSH, a `KEY`), and `cap` (bytes a second each
   way, 0 for none); where the command opens them, `path` (a forward to a
   unix socket or a named pipe, instead of `host` and `to`), `source` (the
   address of the minion's host its TCP streams go from) and `tls` (TLS to a
@@ -1727,17 +1733,21 @@ tunnel items. No result: the task's view is core's.
   a build schema that declares one is refused. Each stream's tunnel item
   names where it goes.
 - **Each applies by the front** (its [`when`](../field-types/#the-field-description)):
-  `host`, `to`, `path` and `tls` with `forward` alone, `source` with any
-  but `terminal`, `program`, `args`, `rows` and `cols` with `terminal`
-  alone. The form shows only those of the front picked; one given with
-  another front is refused (`host: only when front is forward`), and takes
+  `port` with every front except `vpn`, `routes` with `vpn` alone, `host`
+  and `to` with `forward` and the desktops, `path` and `tls` with `forward`
+  alone, `credential` with the desktops alone, `source` with every front
+  except `terminal`, and `program`, `args`, `rows` and `cols` with
+  `terminal` alone. The form shows only those of the front picked; one given
+  with another front is refused (`host: only when front is forward, rdp,
+  vnc, ssh or telnet`), and takes
   no default. `source`, `rows`, `cols`, `stop_idle` and `cap` are
   `advanced`: under the form's More options.
 - Its command's own params, each with a default, are the minion's
   (`timeout`, `max_streams`, say; a param may apply by core's `front` too:
   a connect `timeout` means nothing to a terminal), and it says what its minion opens (`opens`:
-  `tcp`, `udp`, `unix`, `pipe`, `source`, `tls`, `process`, `accept`; none
-  said, `tcp` alone; a target narrows it): core opens nothing else through it.
+  `tcp`, `udp`, `unix`, `pipe`, `source`, `tls`, `process`, `accept`,
+  `icmp`; none said, `tcp` alone; a target narrows it): core opens nothing
+  else through it.
 - Its task holds no place in the minion's max tasks. Core adds `stop_idle`
   too (a duration, `1h` by default): core stops the task once no stream has
   been open that long
