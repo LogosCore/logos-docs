@@ -267,14 +267,38 @@ goes with the minion's next exchange, or at once over a connection kept
 open), its factory's code called, or offered to its factory.
 
 - **A date and time**, after now: one past is refused. So is a time for
-  core's own commands, which run at once, and for a tunnel's (`tunnel`,
-  `reverse_tunnel`), whose port core opens as it is queued.
+  core's own commands, which run at once. Tunnel tasks (`tunnel`,
+  `reverse_tunnel`) validate their arguments when queued and defer opening
+  their Core port, reverse listener, or VPN until the scheduled start time (if
+  opening fails then, the task ends `FAILED`).
 - **Checked as it is queued**, as any task: its args, its files and its
   credentials are the task's from then on.
 - **Stop** cancels it at once, as nothing of it went out. **Run now**
   drops its time (`runMinionTaskNow`): it goes on at once.
 - **The minion learns nothing of it**: it gets the task at its time, as
   any task, so a minion of any build takes one.
+
+### Scheduled stop
+
+An operator (or an agent key that allows commands) may also schedule a
+task to stop automatically, either at a wall-clock time (`stopAt`, an RFC
+3339 date and time after now and after `at`) or after a run duration
+(`runFor`, a Go duration such as `30m` or `2h` counted once execution
+starts: its ack or first result on the minion, when an instance accepts
+a factory command, or when a composite command begins composing).
+
+- **At queue time or while open**: given on `queueMinionTask` (in the
+  console's command form under **More options**, or `--stop-at=` on a
+  command line taking either a date/time or a duration), or set, changed
+  or cleared on any open task with `setMinionTaskStop`. Passing `runFor`
+  on a task already running sets its stop time from now.
+- **Tunnels and delegates take one**: `tunnel`, `reverse_tunnel`, and
+  delegate tasks accept a scheduled stop; only core's own commands take none.
+  commands and composite subtasks do not.
+- **What happens at its time**: core stops the task as **Stop** does
+  (`cancel_reason: "scheduled stop"`), asking a composing task's factory
+  to clean up once. The minion learns nothing of the schedule ahead of
+  time.
 
 ### Tasks awaiting approval
 
