@@ -324,6 +324,7 @@ the value's own, except where a format says otherwise.
 |---|---|---|
 | none | any JSON value | size and depth alone |
 | `connection` | one connection, as a build's (without `name` or credentials): `{"channel", "kind", "version"?, "params"?, "values"?, "failover"?, "max_message"?}`, `params` the channel's fields for the kind and `values` the factory's connection parameters for the channel and kind, both by key; `failover` `{"auto"?, "fail_after"?}` | a channel core knows and a kind it carries; `params` against the channel's fields (credential fields take no value), `values` against the factory's connection parameters (no credentials), `version` filled with the channel's current connection schema version when omitted; `max_message` at most 768 KiB; `"name"` refused; on `edit_connection`, an edit that changes nothing refused |
+| `reg_value` *(draft)* | a Windows registry value: `{"type", "data"?}`, where `type` is `"sz"`, `"expand_sz"`, `"multi_sz"`, `"dword"`, `"dword_be"`, `"qword"`, `"binary"` or `"none"` | no other keys; for `"sz"` and `"expand_sz"`, `data` is a string without NUL (`\u0000`, default `""` when omitted); for `"multi_sz"`, `data` is an array of strings without NUL; for `"dword"` and `"dword_be"`, `data` is an integer `0` to `4294967295` or a decimal / `0x…` hex string in that range; for `"qword"`, `data` is an integer `0` to `18446744073709551615` or a decimal / `0x…` hex string in that range; for `"binary"` and `"none"`, `data` (optional when empty) is an even-length hex string or `{"$bytes": "<base64>"}`; CBOR form within `max_size` |
 
 **The `connection` format** hands a minion a connection to take on (a
 command that adds one, or changes one, say). Core checks it as a build's
@@ -342,6 +343,30 @@ channel for the kind and every connection parameter of the factory, set or
 not, and its failover. One of the session's connections (the one a
 `connection` int param of the same command picks, as it is picked) or **From
 saved endpoint…** fills it, and **Edit as JSON** shows its value as text.
+
+**The `reg_value` format** *(draft)* hands a minion a typed Windows registry
+value for [`set_reg_value`](../task-results-and-actions/#set_reg_value). Core
+checks `type` and `data`, parses integer and hex/base64 forms so the minion
+needs no text parser, and sends the minion its numbered CBOR form
+(`protocol.RegValueArg`, `protocol.ArgRegValue`):
+
+```cddl
+reg-value-arg = {
+  1: uint,              ; type: Win32 REG_* (none 0, sz 1, expand_sz 2,
+                        ;   binary 3, dword 4, dword_be 5, multi_sz 7,
+                        ;   qword 11)
+  ? 2: tstr / [* tstr] / uint / bstr,  ; data: tstr for sz and expand_sz,
+                        ;   [* tstr] for multi_sz, uint for dword, dword_be
+                        ;   and qword, bstr for binary and none
+}
+```
+
+In a session's command form and in the [registry
+browser](../registry-browser/), it renders as a registry value editor: a type
+picker (`REG_SZ`, `REG_EXPAND_SZ`, `REG_MULTI_SZ`, `REG_DWORD`, `REG_QWORD`,
+`REG_BINARY`, `REG_DWORD_BIG_ENDIAN`, `REG_NONE`), a matching value input
+(text, one-per-line list, decimal/hex integer, or hex bytes), and **Edit as
+JSON**.
 
 More formats come as rows of this table, each with core's checks and, when
 it needs one, the app's editor.

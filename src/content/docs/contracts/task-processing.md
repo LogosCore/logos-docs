@@ -125,7 +125,8 @@ schema](../minion-build/#commands):
   `delete_path`, and the rest save tunnels, delegates and `stream_file`)
   takes the action's params in `params` and declares the action's `result`.
   With `postprocess`, what `postprocess` returns is what core checks against
-  that `result` and feeds to views such as the [file browser](../file-browser/).
+  that `result` and feeds to views such as the [file browser](../file-browser/)
+  and [registry browser](../registry-browser/).
 - **A schema that declares `preprocess` or `postprocess` needs a factory that
   serves it**: `factory-core` refuses to start when a command with
   `preprocess` has no `Preprocessor`, or one with `postprocess` has no
@@ -160,10 +161,10 @@ schema](../minion-build/#commands):
      minion's `done` part ends the task (`DONE`) at once.
    - When `postprocess` is `true`, core collects the minion's result parts in
      raw form (within a task's 4 MiB output and data budget, answering `ctx`
-     with `resume` as usual) and **holds them back** from the task's view and
-     the file browser while the minion runs: raw bytes or unshaped maps meant
-     for the factory do not appear half-way through, and core does not check
-     the minion's parts against `result`.
+     with `resume` as usual) and **holds them back** from the task's view, the
+     file browser and the registry browser while the minion runs: raw bytes or
+     unshaped maps meant for the factory do not appear half-way through, and
+     core does not check the minion's parts against `result`.
 4. **Postprocessing** (`POSTPROCESSING`), when `postprocess` is `true` and the
    minion's `done` part has arrived (whether the minion reported `ok: true`
    or `ok: false`): the task no longer counts against the minion's `max_tasks`
@@ -173,9 +174,9 @@ schema](../minion-build/#commands):
    `out`, `data` and `files` from `postprocess`'s reply (keeping what the
    minion sent wherever the reply leaves a field alone), checks the final
    `data` against the command's `result` (keeping and flagging data that does
-   not fit, as for any task), updates the file browser when the command's
-   result or action feeds it, drops any temporary files not kept on the task,
-   and clears `ctx`.
+   not fit, as for any task), updates the file browser and registry browser
+   when the command's result or action feeds them, drops any temporary files
+   not kept on the task, and clears `ctx`.
 
 - **When `postprocess` does not run.** If the task fails before or without a
   `done` part from the minion — refused in `preprocess`, too large for the

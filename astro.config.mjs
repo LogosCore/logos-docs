@@ -140,6 +140,7 @@ export default defineConfig({
                 { slug: "contracts/task-results-and-actions" },
                 { slug: "contracts/minion-messages/file-transfers" },
                 { slug: "contracts/file-browser" },
+                { slug: "contracts/registry-browser" },
                 { slug: "contracts/minion-messages/identity" },
                 { slug: "contracts/minion-messages/tunnels" },
                 { slug: "contracts/tunnel-fronts" },

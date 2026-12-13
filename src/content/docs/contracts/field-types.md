@@ -133,10 +133,14 @@ and a format the UI does not know is ignored.
 | `connection` | `int` | One of a minion's connections, by its place from 1: a command's param, such as [`switch_connection`](../task-results-and-actions/#switch_connection)'s `conn`. A session's command form picks it from the session's connections (each its place, channel, kind and address), and its console takes its place. |
 
 A `structured` value's `format` is another thing: core checks the value
-against it, and `connection` (a connection for the minion, without `name` or
+against it. `connection` (a connection for the minion, without `name` or
 credentials, sent in its numbered form; edited in the command form as a full
 connection form fillable from a session connection or a saved endpoint, with an
-**Edit as JSON** toggle) is the one so far ([Structured
+**Edit as JSON** toggle) and `reg_value` (draft: a typed Windows registry
+value `{"type", "data"}` for
+[`set_reg_value`](../task-results-and-actions/#set_reg_value), sent to the
+minion in its numbered typed CBOR form and edited in a registry value editor)
+are the ones so far ([Structured
 values](../minion-build/#structured-values)).
 
 ## Design notes

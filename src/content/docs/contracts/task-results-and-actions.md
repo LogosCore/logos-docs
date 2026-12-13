@@ -81,6 +81,8 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`file_stream`](#file_stream) | A file the minion streamed: which one, how big | Download and a curl line, the stream's progress |
 | [`dir_walk`](#dir_walk) | Where a walk through a directory stands (its listings go to the file browser) | Its progress, Open in File Browser |
 | [`volumes`](#volumes) | The host's volumes: its drives, its mounts (each a folder of the file browser) | A table of them: kind, file system, space |
+| [`reg_key`](#reg_key) *(draft)* | One Windows registry key's subkeys and values | Key crumbs, subkeys and values table, actions, Open in Registry Browser |
+| [`reg_walk`](#reg_walk) *(draft)* | Where a walk or search through the Windows registry stands (its listings go to the registry browser) | Its progress, Open in Registry Browser |
 | [`screenshot`](#screenshot) | A picture of the host's screen the minion sent core: which one | The picture, in its file's Preview |
 | [`process_list`](#process_list) | The host's processes | A table of them, a tree at first: Kill, List its folder, Download |
 | [`table`](#table) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV; no actions |
@@ -97,6 +99,13 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`stream_file`](#stream_file) | `path` (string), `max_rate` (bytes; [Max speed](#max-speed)) | `file_stream` | a listing's file: Stream |
 | [`walk_dir`](#walk_dir) | `path` (string) | `dir_walk` | a listing's or the file browser's folder: Walk from here |
 | [`list_volumes`](#list_volumes) | nothing | `volumes` | the file browser's roots: Refresh, and once by itself |
+| [`list_reg_key`](#list_reg_key) *(draft)* | `path` (string) | `reg_key` | a registry key's Up, crumbs and Refresh; Registry Browser |
+| [`walk_reg`](#walk_reg) *(draft)* | `path` (string) | `reg_walk` | a `reg_key`'s or the registry browser's key: Walk from here |
+| [`search_reg`](#search_reg) *(draft)* | `path` (string), `query` (string) | `reg_walk` | a `reg_key`'s Search from here; the registry browser's Search on host |
+| [`create_reg_key`](#create_reg_key) *(draft)* | `path` (string) | none | a `reg_key`'s or the registry browser's key: New key |
+| [`delete_reg_key`](#delete_reg_key) *(draft)* | `path` (string), `recursive` (bool) | none | a `reg_key`'s or the registry browser's subkey: Delete |
+| [`set_reg_value`](#set_reg_value) *(draft)* | `path` (string), `name` (string), `value` (structured `reg_value`) | none | a `reg_key`'s or the registry browser's New value and Edit value |
+| [`delete_reg_value`](#delete_reg_value) *(draft)* | `path` (string), `name` (string) | none | a `reg_key`'s or the registry browser's value: Delete |
 | [`list_processes`](#list_processes) | nothing | `process_list` | a process list's Refresh |
 | [`kill_process`](#kill_process) | `pid` (int), `started` (int), `force` (bool) | none | a process list's process: Kill |
 | [`switch_connection`](#switch_connection) | `conn` (int) | none | a session's connection: Switch to |
@@ -749,6 +758,243 @@ tab's session.
   it, and so does entering the roots while none holds a volume (with
   Auto-list on, once while the tab shows them): a Windows machine shows
   all its drives, not only those something was listed on.
+
+## reg_key
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+One Windows registry key's subkeys and values: the result of a command that
+reads a key on a Windows host (`reg_query`, `reg_ls`, whatever the factory
+calls it).
+
+As with [`dir_listing`](#dir_listing), a minion sends what it read as a
+[registry listing](../minion-messages/tasks-and-results/#registry-listings)
+(`reg` on its result parts), which core also keeps in the machine's [registry
+browser](../registry-browser/), and core makes the task's `data` from the
+task's first registry listing (`id` 0). When the command declares
+[`postprocess`](../task-processing/), `postprocess` may return `data` in the
+`reg_key` shape directly, and core feeds the registry browser from it when the
+task ends.
+
+### Data
+
+In CBOR (`protocol.RegKey`, `protocol.RegSubkey`, `protocol.RegValue`):
+
+```cddl
+reg-key = {
+  path: tstr,           ; the key read, from its normalized short hive:
+                        ;   "HKLM", "HKLM\\SOFTWARE\\Microsoft"
+  ? parent: tstr,       ; the parent key; left out at a hive root
+  ? modified: int,      ; the key's last write time, unix seconds
+  ? sid: tstr,          ; for HKCU, the user SID of the token that opened it
+  subkeys: [* reg-subkey],  ; may be empty
+  values: [* reg-value],    ; may be empty
+}
+
+reg-subkey = {
+  name: tstr,           ; the subkey's name in the key, never empty, no "\\"
+  ? modified: int,      ; unix seconds
+  ? x: { * tstr => any },
+}
+
+reg-value = {
+  name: tstr,           ; "" for the unnamed (Default) value
+  type: "none" / "sz" / "expand_sz" / "binary" / "dword" / "dword_be" /
+        "link" / "multi_sz" / "resource_list" /
+        "full_resource_descriptor" / "resource_requirements_list" /
+        "qword" / "other",
+  ? raw_type: uint,     ; when type is "other": the host's Win32 dwType
+  ? size: uint,         ; the value's full size on the host, in bytes
+  ? data: tstr / [* tstr] / uint / bstr,  ; inline up to 16 KiB
+  ? truncated: bool,    ; true when capped at 16 KiB
+  ? x: { * tstr => any },
+}
+```
+
+- `path` starts with `HKCR`, `HKCU`, `HKLM`, `HKU` or `HKCC` (core normalizes
+  full hive names such as `HKEY_LOCAL_MACHINE` to their short forms).
+- Subkeys and values may arrive in any order across the listing's pieces; the
+  view sorts subkeys by name and values with `(Default)` (`name` `""`) first.
+- A key that could not be opened (`err` on the `reg` piece) fails the single-key
+  task (`ok: false`, with `err`) and records `list_err` on the key in the
+  registry browser.
+
+### View
+
+In the console, a `reg_key` task shows:
+
+- **Path crumbs** from the hive root, **Up** (above a hive root: disabled),
+  **Refresh**, **Walk from here**, **Search from here…**, **New key…**, **New
+  value…** and **Open in Registry Browser** (at `path`, and its `HKCU` user
+  scope).
+- **Subkeys** (clickable to run [`list_reg_key`](#list_reg_key), with a context
+  menu for **List key**, **Walk from here**, **Search from here…**, **Delete
+  key…** and **Copy path**) and **Values** (`(Default)` first, showing Name,
+  Type as `REG_SZ` / `REG_DWORD` / …, rendered Data, a `truncated` size badge
+  when capped at 16 KiB, and a context menu for **Edit value…**, **Delete
+  value…**, **Copy name** and **Copy data**), filtered by a search box.
+
+## list_reg_key
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Lists one Windows registry key's subkeys and values: what a `reg_key`'s crumbs,
+Up and **List key** run, and what the [registry browser](../registry-browser/)
+runs on **Refresh** and **Auto-list**.
+
+- **Core gives** `path`, a `string`: the key to read (`"HKLM"`,
+  `"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"`).
+- **Needs result** `reg_key`.
+- Opens the key in the host's native 64-bit view (`KEY_WOW64_64KEY` on 64-bit
+  Windows, unless a command's own defaulted param asks for the 32-bit view).
+  Under `HKCU`, reporting the token's user SID in `sid` lets core match the
+  listing to any `HKU\<SID>` or identity record on the machine.
+
+## reg_walk
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+A walk or host-side search over a Windows registry key and the keys under it:
+the result of a command that visits many keys in one task. What it reads or
+matches goes to core as [registry
+listings](../minion-messages/tasks-and-results/#registry-listings) (`reg` on
+result parts), straight into the machine's [registry
+browser](../registry-browser/) as they arrive; its `data` says where the walk
+or search stands:
+
+```cddl
+reg-walk = {
+  root: tstr,           ; the key walked or searched, normalized
+  keys: uint,           ; keys visited so far
+  values: uint,         ; values read so far
+  ? matches: uint,      ; keys and values matched, when searching
+  ? unread: uint,       ; keys it could not open (each a reg piece with err)
+  ? skipped: uint,      ; keys it did not enter: past depth or limit
+  ? current: tstr,      ; the key it is reading; left out once it ended
+  ? x: { * tstr => any },
+}
+```
+
+On the wire: `root` 1, `keys` 2, `values` 3, `matches` 4, `unread` 5,
+`skipped` 6, `current` 7, `x` 8 (`protocol.RegWalk`, `protocol.ReadRegWalk`).
+
+- **Every part says it whole**, `root` included, and **core keeps only the
+  newest**, by `seq`, on the task itself, just as [`dir_walk`](#dir_walk) does.
+- **Its view** shows `root`, the keys and values visited (and `matches` when
+  present), `unread`, `skipped`, `current`, and **Open in Registry Browser** at
+  `root`.
+
+## walk_reg
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Walks a Windows registry key and the keys under it: what **Walk from here**
+runs on a key in [`reg_key`](#reg_key) or the [registry
+browser](../registry-browser/).
+
+- **Core gives** `path`, a `string`: the root key to walk. Depth and key/value
+  limits are the command's own params, with defaults of its own.
+- **Needs result** `reg_walk`. Each key visited sends a whole `reg` listing
+  (or an `err` piece when opening it fails).
+
+## search_reg
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Searches a Windows registry subtree on the host without sending unmatched keys
+over the wire: what **Search on host** in the [registry
+browser](../registry-browser/#search) and **Search from here…** on a key run.
+
+- **Core gives** `path`, a `string` (the root key to search under, such as
+  `"HKLM"` or `"HKLM\\SOFTWARE"`), and `query`, a `string` (required: matched
+  without case by substring, or as a glob when it holds `*` or `?`, against key
+  names, value names and string value data `sz`, `expand_sz` and `multi_sz`).
+  Depth, max matches, case sensitivity, or which of key names, value names and
+  value data to check may be the command's own params, each with a default.
+- **Needs result** `reg_walk` (reporting `keys` scanned and `matches` found).
+- For every key where the key itself, a subkey name or a value matches, the
+  minion sends a `reg` piece for that key marked **`partial: true`** carrying
+  the matched subkeys and values: core adds them to the machine's registry
+  snapshot as they arrive, without marking unmatched siblings on that key gone.
+
+## create_reg_key
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Creates a Windows registry key (and any missing keys along the path to it, as
+`RegCreateKeyEx` does; succeeds when the key already exists): what **New key…**
+runs.
+
+- **Core gives** `path`, a `string`: the key to create (`"HKCU\\Software\\App"`).
+- **No result.** When the task ends with `ok: true`, core marks the key and its
+  ancestors up to the hive present in the machine's [registry
+  browser](../registry-browser/#what-feeds-it).
+
+## delete_reg_key
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Removes a Windows registry key: what **Delete key…** runs.
+
+- **Core gives** `path`, a `string`: the key to remove; and `recursive`, a
+  `bool`: when `true`, removes the key together with every subkey and value
+  under it (`RegDeleteTree`); when `false`, a key that still has subkeys stays
+  and the task fails, saying so.
+- **No result.** A command must refuse the five hive roots (`HKCR`, `HKCU`,
+  `HKLM`, `HKU`, `HKCC`), whatever `recursive` says. When the task ends with
+  `ok: true`, core marks the key and everything under it gone in the [registry
+  browser](../registry-browser/#what-feeds-it).
+
+## set_reg_value
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Creates or updates a value on a Windows registry key: what **New value…** and
+**Edit value…** run.
+
+- **Core gives**:
+  - `path`, a `string`: the key holding the value.
+  - `name`, a `string` (`required: false`, `default: ""`): the value's name on
+    the key; `""` targets the key's unnamed `(Default)` value.
+  - `value`, a `structured` param with `format: "reg_value"` ([Structured
+    values](../minion-build/#structured-values)): `{"type", "data"}`, sent to
+    the minion in its numbered CBOR form `reg-value-arg`.
+- **No result.** Opens `path` and writes the value (`RegSetValueEx`), failing
+  when the key does not exist (unless a command's own defaulted param creates
+  it). When the task ends with `ok: true`, core records the value and its
+  `written` mark on the key in the [registry
+  browser](../registry-browser/#what-feeds-it).
+
+## delete_reg_value
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Removes a value from a Windows registry key: what **Delete value…** runs.
+
+- **Core gives**:
+  - `path`, a `string`: the key holding the value.
+  - `name`, a `string` (`required: false`, `default: ""`): the value's name;
+    `""` removes the key's `(Default)` value (`RegDeleteValue` with `""`).
+- **No result.** When the task ends with `ok: true`, core marks the value gone
+  on `path` in the [registry browser](../registry-browser/#what-feeds-it).
 
 ## file_stream
 

@@ -446,13 +446,15 @@ result = {
                         ;   Listings
   ? 10: bstr,           ; ctx: where the minion stands with the task, on a
                         ;   part that is not done (Resuming a task)
+  ? 11: [* reg-piece],  ; reg: what the task saw of the Windows registry,
+                        ;   Registry listings (draft)
 }
 ```
 
 A task's output comes in **parts**, `seq` 0, 1, 2, …, the last with `done`. A
 long task streams them as it goes; a short one may send one part. A part can
 carry what a person reads (`out`), what a program reads (`data`), listings
-(`ls`), or several of these.
+(`ls`), registry listings (`reg`), or several of these.
 
 - **`out`** is the output as raw bytes, as the command produced it: no
   conversion, so a host's code page (866 on a Russian Windows, 850 or 1252 on
@@ -578,6 +580,113 @@ Core, as each result part comes:
 3. **Makes a [`dir_listing`](../../task-results-and-actions/#dir_listing)
    command's data from its first listing** (`id` 0), so its task shows what
    it read as any task's data.
+
+## Registry listings
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+What a task saw of a Windows host's registry travels as **registry listings**,
+on its result parts (`reg`), beside or instead of `out` and `data`: a key's
+subkeys and values, read by any command (a single key query, a walk over a
+subtree, a host-side search). Core keeps them in the machine's [registry
+browser](../../registry-browser/) as they come.
+
+```cddl
+reg-piece = {
+  1: uint,              ; id: which key listing of the task, 0, 1, 2…
+  2: uint,              ; part: which piece of it, 0, 1, 2…
+  ? 3: bool,            ; last: the key listing's last piece
+  ? 4: tstr,            ; path: the key, from its hive ("HKLM",
+                        ;   "HKLM\\SOFTWARE\\Microsoft"): part 0 only, required
+                        ;   there
+  ? 5: int,             ; modified: the key's last write time, unix seconds
+                        ;   (part 0 only)
+  ? 6: [* reg-subkey],  ; subkeys
+  ? 7: [* reg-value],   ; values
+  ? 8: bool,            ; partial: not the whole key (cut short, or a search's
+                        ;   matches)
+  ? 9: uint,            ; err: the key could not be opened at all (denied 1,
+                        ;   not found 2, other 3, as a listing's): part 0,
+                        ;   last, no subkeys or values
+  ? 10: tstr,           ; err_msg: more on err, for a person
+  ? 11: tstr,           ; sid: for HKCU, the user SID of the token that opened
+                        ;   it ("S-1-5-21-…"): part 0 only
+}
+
+reg-subkey = {
+  1: tstr,              ; name: the subkey's name in the key, never empty,
+                        ;   without "\\"
+  ? 2: int,             ; modified: unix seconds, as RegEnumKeyEx reports it
+  ? 3: { * tstr => any },  ; x: the factory's own fields, text keys
+}
+
+reg-value = {
+  1: tstr,              ; name: "" for the key's unnamed (Default) value
+  2: uint,              ; type: Win32 REG_* value type (none 0, sz 1,
+                        ;   expand_sz 2, binary 3, dword 4, dword_be 5,
+                        ;   link 6, multi_sz 7, resource_list 8,
+                        ;   full_resource_descriptor 9,
+                        ;   resource_requirements_list 10, qword 11, or any
+                        ;   other Win32 dwType)
+  ? 3: uint,            ; size: the value's full size on the host, in bytes
+  ? 4: reg-data,        ; data: inline up to 16 KiB; omitted when empty
+  ? 5: bool,            ; truncated: true when the host's value exceeded
+                        ;   16 KiB and data holds only its prefix (or nothing)
+  ? 6: { * tstr => any },  ; x: the factory's own fields, text keys
+}
+
+reg-data = tstr / [* tstr] / uint / bstr
+```
+
+```mermaid
+flowchart LR
+    T[A task's result parts] -- "reg: pieces" --> C[Core]
+    C -- each piece, as it comes --> S[(The machine's registry browser)]
+    C -- "a reg_key command: its first listing" --> D[The task's data]
+```
+
+- **A registry listing is one key**, numbered `id` within its task, split across
+  pieces `part` `0` to `last` just as a directory listing is: a key with
+  thousands of subkeys (`HKCR\CLSID`) or values spans as many pieces and result
+  parts as it needs.
+- **`path` starts with a standard hive**, short or full (`HKLM` or
+  `HKEY_LOCAL_MACHINE`, `HKCU` or `HKEY_CURRENT_USER`, `HKU` or `HKEY_USERS`,
+  `HKCR` or `HKEY_CLASSES_ROOT`, `HKCC` or `HKEY_CURRENT_CONFIG`), with `\`
+  between key names; core normalizes the hive to its short name. Under `HKCU`,
+  `sid` reports the user SID of the token that opened the key when the minion
+  has it, so core scopes the `HKCU` tree to that host user ([`HKCU` per host
+  user](../../registry-browser/#hkcu-per-host-user)).
+- **Whole versus `partial`.** A key listing whose pieces `0` to `last` all
+  came and none says `partial` tells core what subkeys and values the key no
+  longer has. One marked `partial` — cut short, or carrying only the subkeys
+  and values a [`search_reg`](../../task-results-and-actions/#search_reg)
+  matched on that key — adds and updates what it carries without marking
+  missing siblings gone.
+- **`err`** is a key the minion could not open: one piece, `part` 0 and `last`,
+  no subkeys or values, with the same error codes as a directory listing
+  (`denied` 1, `not_found` 2, `other` 3) and optional `err_msg`.
+- **Values by their Win32 `REG_*` type, capped at 16 KiB.** `type` is the
+  host's `dwType` as `RegEnumValue` reports it. `data` is `tstr` for `sz` (1),
+  `expand_sz` (2) and `link` (6) (UTF-8, without the trailing NUL); `[* tstr]`
+  for `multi_sz` (7); `uint` for 4-byte `dword` (4) and `dword_be` (5) and
+  8-byte `qword` (11); and `bstr` for `none` (0), `binary` (3), resource types
+  (8–10), any unknown `dwType`, or a string/integer value whose raw bytes on
+  the host are malformed (such as a `REG_DWORD` whose length is not 4 bytes).
+  A value's inline `data` is at most **16 KiB** (`16 384` bytes of UTF-8 or raw
+  bytes); beyond that, the minion sets `truncated: true`, reports the full host
+  byte count in `size`, and sends at most a 16 KiB prefix (or omits `data`).
+
+Core handles each piece as it handles a directory listing's:
+
+1. **Takes its pieces into the registry browser at once**, stamped with when
+   core took `part` 0, waiting for `part` 0 if a later piece arrives first.
+2. **Keeps them apart from the task's output and data**, outside the task's
+   4 MiB budget (save while a command with `postprocess` runs, when pieces are
+   held back until `postprocess` finishes).
+3. **Makes a [`reg_key`](../../task-results-and-actions/#reg_key) command's
+   data from its first registry listing** (`id` 0).
 
 ## Open questions
 

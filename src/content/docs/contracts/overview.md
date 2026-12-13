@@ -129,6 +129,7 @@ Every contract in this section follows the same baseline:
 | [Codecs](../minion-messages/codecs/) | Core's envelopes and suite, or a factory's own, translated over its factory link | Core ↔ Factory | Built |
 | [Task Results and Actions](../task-results-and-actions/) | A task's data, and the commands core runs for its own views | Minion → Core | Built |
 | [File Browser](../file-browser/) | A machine's file system as tasks saw it | Core, from tasks' results | Built |
+| [Registry Browser](../registry-browser/) | A Windows machine's registry as tasks saw and changed it | Core, from tasks' results | Draft |
 
 A page about a design that is agreed but not built yet opens with a
 **Draft** note, and one built in part with a **Status** note

@@ -325,7 +325,7 @@ when an exchange fails is in [Sessions](../sessions/#when-an-exchange-fails).
 | A chunk's data | 512 KiB |
 | A file a minion sends core, or core sends a minion | 2 GiB by default (core's `MINION_FILE_MAX_SIZE`) |
 | A file streamed either way | none: core holds a few chunks of it at a time |
-| A task's output and data kept | 4 MiB together; its listings go to the [file browser](../../file-browser/) apart |
+| A task's output and data kept | 4 MiB together; its listings go to the [file browser](../../file-browser/) and [registry browser](../../registry-browser/) apart |
 | Core's memory of message ids | 24 hours |
 | Task ids a minion remembers | 24 hours |
 
@@ -397,8 +397,11 @@ given in its CDDL on the page that defines it.
 
 **Structures inside items**, numbered from `1` each, in the CDDL where they
 are defined: a [sleep](../sessions/#hello), a [listing
-piece](../tasks-and-results/#listings) and its entries, a [file
-offer](../tasks-and-results/#tasks) (a `file` or `stream` arg), the [stage
+piece](../tasks-and-results/#listings) and its entries, a [registry listing
+piece](../tasks-and-results/#registry-listings) and its subkeys and values
+(draft), a [file
+offer](../tasks-and-results/#tasks) (a `file` or `stream` arg), a [`reg_value`
+arg](../../minion-build/#structured-values) (draft), the [stage
 keys](../sessions/#stage), and the data of each of core's
 [results](../../task-results-and-actions/) (given under its shape there).
 
@@ -413,7 +416,8 @@ keys](../sessions/#stage), and the data of each of core's
 | Machine id sources | `smbios-uuid` 1 … `ephemeral` 10, `ssh-host-key` 11 | [Sessions](../sessions/#machine-identity) |
 | Feedback levels | warning 1, error 2, info 3 | [Sessions](../sessions/#feedback) |
 | Entry types | `dir` 1, `file` 2, `link` 3, `other` 4 | [Listings](../tasks-and-results/#listings) |
-| Listing errors | denied 1, not found 2, other 3 | [Listings](../tasks-and-results/#listings) |
+| Listing errors | denied 1, not found 2, other 3 | [Listings](../tasks-and-results/#listings), [Registry listings](../tasks-and-results/#registry-listings) |
+| Registry value types (draft) | `none` 0, `sz` 1, `expand_sz` 2, `binary` 3, `dword` 4, `dword_be` 5, `link` 6, `multi_sz` 7, `resource_list` 8, `full_resource_descriptor` 9, `resource_requirements_list` 10, `qword` 11 (from 0: Win32 `REG_*`) | [Registry listings](../tasks-and-results/#registry-listings) |
 | Process states | `running` 1, `sleeping` 2, `waiting` 3, `stopped` 4, `zombie` 5 | [`process_list`](../../task-results-and-actions/#process_list) |
 | Table column types | `string` 1, `int` 2, `number` 3, `bool` 4, `bytes` 5, `duration` 6, `datetime` 7, `url` 8 | [`table`](../../task-results-and-actions/#table); an [`event_sequence`'s](../../task-results-and-actions/#event_sequence) fields |
 | Tunnel results | open 0, refused 1, host unreachable 2, network unreachable 3, timed out 4, not allowed 5, failed 6, unsupported 7, not found 8, denied 9, in use 10 (from 0) | [Tunnels](../tunnels/#streams) |
