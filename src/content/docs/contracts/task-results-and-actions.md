@@ -83,6 +83,7 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`volumes`](#volumes) | The host's volumes: its drives, its mounts (each a folder of the file browser) | A table of them: kind, file system, space |
 | [`reg_key`](#reg_key) *(draft)* | One Windows registry key's subkeys and values | Key crumbs, subkeys and values table, actions, Open in Registry Browser |
 | [`reg_walk`](#reg_walk) *(draft)* | Where a walk or search through the Windows registry stands (its listings go to the registry browser) | Its progress, Open in Registry Browser |
+| [`reg_users`](#reg_users) *(draft)* | The Windows host's user profiles and their `HKCU` hives (loaded or offline) | A table of them: user, SID, state, profile path, Open in Registry Browser |
 | [`screenshot`](#screenshot) | A picture of the host's screen the minion sent core: which one | The picture, in its file's Preview |
 | [`process_list`](#process_list) | The host's processes | A table of them, a tree at first: Kill, List its folder, Download |
 | [`table`](#table) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV; no actions |
@@ -99,13 +100,14 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`stream_file`](#stream_file) | `path` (string), `max_rate` (bytes; [Max speed](#max-speed)) | `file_stream` | a listing's file: Stream |
 | [`walk_dir`](#walk_dir) | `path` (string) | `dir_walk` | a listing's or the file browser's folder: Walk from here |
 | [`list_volumes`](#list_volumes) | nothing | `volumes` | the file browser's roots: Refresh, and once by itself |
-| [`list_reg_key`](#list_reg_key) *(draft)* | `path` (string) | `reg_key` | a registry key's Up, crumbs and Refresh; Registry Browser |
-| [`walk_reg`](#walk_reg) *(draft)* | `path` (string) | `reg_walk` | a `reg_key`'s or the registry browser's key: Walk from here |
-| [`search_reg`](#search_reg) *(draft)* | `path` (string), `query` (string) | `reg_walk` | a `reg_key`'s Search from here; the registry browser's Search on host |
-| [`create_reg_key`](#create_reg_key) *(draft)* | `path` (string) | none | a `reg_key`'s or the registry browser's key: New key |
-| [`delete_reg_key`](#delete_reg_key) *(draft)* | `path` (string), `recursive` (bool) | none | a `reg_key`'s or the registry browser's subkey: Delete |
-| [`set_reg_value`](#set_reg_value) *(draft)* | `path` (string), `name` (string), `value` (structured `reg_value`) | none | a `reg_key`'s or the registry browser's New value and Edit value |
-| [`delete_reg_value`](#delete_reg_value) *(draft)* | `path` (string), `name` (string) | none | a `reg_key`'s or the registry browser's value: Delete |
+| [`list_reg_users`](#list_reg_users) *(draft)* | nothing | `reg_users` | the registry browser's roots: Refresh, and once with Auto-list |
+| [`list_reg_key`](#list_reg_key) *(draft)* | `path` (string), `user` (string) | `reg_key` | a registry key's Up, crumbs and Refresh; Registry Browser |
+| [`walk_reg`](#walk_reg) *(draft)* | `path` (string), `user` (string) | `reg_walk` | a `reg_key`'s or the registry browser's key: Walk from here |
+| [`search_reg`](#search_reg) *(draft)* | `path` (string), `query` (string), `user` (string) | `reg_walk` | a `reg_key`'s Search from here; the registry browser's Search on host |
+| [`create_reg_key`](#create_reg_key) *(draft)* | `path` (string), `user` (string) | none | a `reg_key`'s or the registry browser's key: New key |
+| [`delete_reg_key`](#delete_reg_key) *(draft)* | `path` (string), `recursive` (bool), `user` (string) | none | a `reg_key`'s or the registry browser's subkey: Delete |
+| [`set_reg_value`](#set_reg_value) *(draft)* | `path` (string), `name` (string), `value` (structured `reg_value`), `user` (string) | none | a `reg_key`'s or the registry browser's New value and Edit value |
+| [`delete_reg_value`](#delete_reg_value) *(draft)* | `path` (string), `name` (string), `user` (string) | none | a `reg_key`'s or the registry browser's value: Delete |
 | [`list_processes`](#list_processes) | nothing | `process_list` | a process list's Refresh |
 | [`kill_process`](#kill_process) | `pid` (int), `started` (int), `force` (bool) | none | a process list's process: Kill |
 | [`switch_connection`](#switch_connection) | `conn` (int) | none | a session's connection: Switch to |
@@ -759,6 +761,66 @@ tab's session.
   Auto-list on, once while the tab shows them): a Windows machine shows
   all its drives, not only those something was listed on.
 
+## reg_users
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+The Windows host's user profiles and their `HKCU` registry hives: the result of
+a command that enumerates user profiles on the host (from
+`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`, readable even
+by standard users, together with `HKEY_USERS` to tell which hives are currently
+mounted in memory):
+
+```cddl
+reg-users = {
+  ? users: [* reg-user], ; some of them, in the host's order
+  ? x: { * tstr => any },
+}
+
+reg-user = {
+  sid: tstr,             ; the profile's SID: "S-1-5-21-…-1001", "S-1-5-18"
+  ? user: tstr,          ; account name ("CORP\\alice"), when LookupAccountSid
+                         ;   resolves it
+  ? profile_path: tstr,  ; ProfileImagePath ("C:\\Users\\alice"), where present
+  loaded: bool,          ; true when HKEY_USERS\\<sid> is currently mounted;
+                         ;   false when offline (NTUSER.DAT on disk)
+  ? x: { * tstr => any },
+}
+```
+
+On the wire: `users` 1, `x` 2; a user's `sid` 1, `user` 2, `profile_path` 3,
+`loaded` 4, `x` 5 (`protocol.RegUsers`, `protocol.RegUser`,
+`protocol.ReadRegUsers`).
+
+- **In parts, if it takes several.** Core joins them by the generic rule,
+  `users` appended in `seq` order. Every `sid` is non-empty.
+- **The registry browser takes them** when the task ends done ([registry
+  browser](../registry-browser/#what-feeds-it)): each profile creates or
+  updates an `HKCU` user scope on the machine (linking `user` and `sid` and
+  merging any earlier `user:<name>` scope without a SID into `sid:<SID>`), so
+  every user's `HKCU` branch appears at the browser's roots before any key of
+  theirs is listed.
+- **Its view** is a table: user account name, SID, whether the hive is `loaded`
+  in memory or `offline` on disk, and `profile_path`, with **Open in Registry
+  Browser** on each row (opening that user's `HKCU` root).
+
+## list_reg_users
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Lists the Windows host's user profiles and whether their `HKCU` hives are
+loaded: what the [registry browser](../registry-browser/)'s roots run on
+**Refresh** (and once with **Auto-list** when no `reg_users` listing has been
+recorded yet), through the tab's session.
+
+- **Core gives** nothing: a command of it takes no param core must give, and
+  its own have defaults.
+- **Needs result** `reg_users`.
+
 ## reg_key
 
 :::caution[Draft]
@@ -788,7 +850,8 @@ reg-key = {
                         ;   "HKLM", "HKLM\\SOFTWARE\\Microsoft"
   ? parent: tstr,       ; the parent key; left out at a hive root
   ? modified: int,      ; the key's last write time, unix seconds
-  ? sid: tstr,          ; for HKCU, the user SID of the token that opened it
+  ? sid: tstr,          ; for HKCU, the user SID of the hive that was opened
+  ? user: tstr,         ; for HKCU, the account name of the hive that was opened
   subkeys: [* reg-subkey],  ; may be empty
   values: [* reg-value],    ; may be empty
 }
@@ -815,6 +878,9 @@ reg-value = {
 
 - `path` starts with `HKCR`, `HKCU`, `HKLM`, `HKU` or `HKCC` (core normalizes
   full hive names such as `HKEY_LOCAL_MACHINE` to their short forms).
+- Under `HKCU`, `sid` and `user` identify the target user whose hive was read
+  (shown beside `HKCU` in the task view and used by **Open in Registry Browser**
+  to select that user's `HKCU` scope).
 - Subkeys and values may arrive in any order across the listing's pieces; the
   view sorts subkeys by name and values with `(Default)` (`name` `""`) first.
 - A key that could not be opened (`err` on the `reg` piece) fails the single-key
@@ -825,10 +891,11 @@ reg-value = {
 
 In the console, a `reg_key` task shows:
 
-- **Path crumbs** from the hive root, **Up** (above a hive root: disabled),
-  **Refresh**, **Walk from here**, **Search from here…**, **New key…**, **New
-  value…** and **Open in Registry Browser** (at `path`, and its `HKCU` user
-  scope).
+- **Path crumbs** from the hive root (with the target `user` / `sid` badge when
+  under `HKCU`), **Up** (above a hive root: disabled), **Refresh**, **Walk from
+  here**, **Search from here…**, **New key…**, **New value…** and **Open in
+  Registry Browser** (at `path`, in its `HKCU` user scope; actions initiated
+  from the view forward the task's `user` arg).
 - **Subkeys** (clickable to run [`list_reg_key`](#list_reg_key), with a context
   menu for **List key**, **Walk from here**, **Search from here…**, **Delete
   key…** and **Copy path**) and **Values** (`(Default)` first, showing Name,
@@ -846,13 +913,50 @@ Lists one Windows registry key's subkeys and values: what a `reg_key`'s crumbs,
 Up and **List key** run, and what the [registry browser](../registry-browser/)
 runs on **Refresh** and **Auto-list**.
 
-- **Core gives** `path`, a `string`: the key to read (`"HKLM"`,
-  `"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"`).
+- **Core gives**:
+  - `path`, a `string`: the key to read (`"HKLM"`,
+    `"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"`).
+  - `user`, a `string` (`required: false`, `default: ""`): when `path` starts
+    with `HKCU`, which user's `HKCU` hive to open ([Targeting another user's
+    `HKCU`](#targeting-another-users-hkcu)); `""` opens the minion's current
+    token's `HKCU`. Ignored under other hives.
 - **Needs result** `reg_key`.
 - Opens the key in the host's native 64-bit view (`KEY_WOW64_64KEY` on 64-bit
   Windows, unless a command's own defaulted param asks for the 32-bit view).
-  Under `HKCU`, reporting the token's user SID in `sid` lets core match the
-  listing to any `HKU\<SID>` or identity record on the machine.
+
+### Targeting another user's `HKCU`
+
+Every registry key and value action (`list_reg_key`, `walk_reg`, `search_reg`,
+`create_reg_key`, `delete_reg_key`, `set_reg_value`, `delete_reg_value`) takes
+`user` (`string`, `required: false`, `default: ""`), and follows one rule when
+`path` is under `HKCU` (under `HKCR`, `HKLM`, `HKU` and `HKCC`, `user` is
+ignored):
+
+1. **`user` is `""` (the default)**: the minion opens `HKEY_CURRENT_USER` for
+   its current effective token, and reports that token's SID and account name in
+   `sid` and `user` on any `reg` piece (`part` 0) it sends.
+2. **`user` is non-empty** (a SID `"S-1-5-21-…-1001"` or an account name
+   `"CORP\\alice"` / `"alice"`, resolved to a SID via `LookupAccountNameW`):
+   - If the resolved SID matches the calling token's own SID, the minion opens
+     `HKEY_CURRENT_USER`.
+   - Else if `HKEY_USERS\<SID>` is currently mounted (the user is logged in),
+     the minion opens `HKEY_USERS\<SID>` (or `HKEY_USERS\<SID>\<subpath>`).
+   - Else (the user is logged out and their hive sits in
+     `<ProfileImagePath>\NTUSER.DAT` under `ProfileList\<SID>`): a factory's
+     minion may, when privileged (`SeBackupPrivilege` and
+     `SeRestorePrivilege`), temporarily mount `NTUSER.DAT` with `RegLoadKeyW`
+     (under a temporary key in `HKEY_USERS`, serialized per SID and unloaded
+     with `RegUnLoadKeyW` before the task ends), or else fail the task saying
+     the user hive is not loaded (for `list_reg_key`, sending an `err` piece).
+   - Every `reg` piece (`part` 0) the minion emits still writes `path` starting
+     with `HKCU` (`"HKCU"`, `"HKCU\\Software\\…"`), and sets `sid` and `user` to
+     the **target hive's** SID and account name so core places the entries in
+     that user's `HKCU` scope.
+3. **Write and delete actions**, which send no `reg` pieces, have their target
+   `HKCU` scope resolved by core from the task's `user` arg when non-empty
+   (matching an existing scope on the machine by `sid` or case-folded account
+   name, or creating one), falling back to the task's effective host user
+   (`MinionTask.as.user`, else `hello.user`) only when `user` is `""`.
 
 ## reg_walk
 
@@ -878,17 +982,22 @@ reg-walk = {
   ? skipped: uint,      ; keys it did not enter: past depth or limit
   ? current: tstr,      ; the key it is reading; left out once it ended
   ? x: { * tstr => any },
+  ? sid: tstr,          ; for HKCU, the target hive's user SID
+  ? user: tstr,         ; for HKCU, the target hive's account name
 }
 ```
 
 On the wire: `root` 1, `keys` 2, `values` 3, `matches` 4, `unread` 5,
-`skipped` 6, `current` 7, `x` 8 (`protocol.RegWalk`, `protocol.ReadRegWalk`).
+`skipped` 6, `current` 7, `x` 8, `sid` 9, `user` 10 (`protocol.RegWalk`,
+`protocol.ReadRegWalk`).
 
-- **Every part says it whole**, `root` included, and **core keeps only the
-  newest**, by `seq`, on the task itself, just as [`dir_walk`](#dir_walk) does.
-- **Its view** shows `root`, the keys and values visited (and `matches` when
-  present), `unread`, `skipped`, `current`, and **Open in Registry Browser** at
-  `root`.
+- **Every part says it whole**, `root` (and `sid` / `user`, under `HKCU`)
+  included, and **core keeps only the newest**, by `seq`, on the task itself,
+  just as [`dir_walk`](#dir_walk) does.
+- **Its view** shows `root` (with the target `user` / `sid` when under `HKCU`),
+  the keys and values visited (and `matches` when present), `unread`,
+  `skipped`, `current`, and **Open in Registry Browser** at `root` (in that
+  `HKCU` user scope).
 
 ## walk_reg
 
@@ -900,8 +1009,12 @@ Walks a Windows registry key and the keys under it: what **Walk from here**
 runs on a key in [`reg_key`](#reg_key) or the [registry
 browser](../registry-browser/).
 
-- **Core gives** `path`, a `string`: the root key to walk. Depth and key/value
-  limits are the command's own params, with defaults of its own.
+- **Core gives**:
+  - `path`, a `string`: the root key to walk.
+  - `user`, a `string` (`required: false`, `default: ""`): target user for
+    `HKCU` ([Targeting another user's `HKCU`](#targeting-another-users-hkcu)).
+  - Depth and key/value limits are the command's own params, with defaults of
+    its own.
 - **Needs result** `reg_walk`. Each key visited sends a whole `reg` listing
   (or an `err` piece when opening it fails).
 
@@ -915,17 +1028,23 @@ Searches a Windows registry subtree on the host without sending unmatched keys
 over the wire: what **Search on host** in the [registry
 browser](../registry-browser/#search) and **Search from here…** on a key run.
 
-- **Core gives** `path`, a `string` (the root key to search under, such as
-  `"HKLM"` or `"HKLM\\SOFTWARE"`), and `query`, a `string` (required: matched
-  without case by substring, or as a glob when it holds `*` or `?`, against key
-  names, value names and string value data `sz`, `expand_sz` and `multi_sz`).
-  Depth, max matches, case sensitivity, or which of key names, value names and
-  value data to check may be the command's own params, each with a default.
+- **Core gives**:
+  - `path`, a `string` (the root key to search under, such as `"HKLM"` or
+    `"HKCU\\Software"`).
+  - `query`, a `string` (required: matched without case by substring, or as a
+    glob when it holds `*` or `?`, against key names, value names and string
+    value data `sz`, `expand_sz` and `multi_sz`).
+  - `user`, a `string` (`required: false`, `default: ""`): target user for
+    `HKCU` ([Targeting another user's `HKCU`](#targeting-another-users-hkcu)).
+  - Depth, max matches, case sensitivity, or which of key names, value names
+    and value data to check may be the command's own params, each with a
+    default.
 - **Needs result** `reg_walk` (reporting `keys` scanned and `matches` found).
 - For every key where the key itself, a subkey name or a value matches, the
   minion sends a `reg` piece for that key marked **`partial: true`** carrying
-  the matched subkeys and values: core adds them to the machine's registry
-  snapshot as they arrive, without marking unmatched siblings on that key gone.
+  the matched subkeys and values (and `sid` / `user` when under `HKCU`): core
+  adds them to the machine's registry snapshot as they arrive, without marking
+  unmatched siblings on that key gone.
 
 ## create_reg_key
 
@@ -937,10 +1056,13 @@ Creates a Windows registry key (and any missing keys along the path to it, as
 `RegCreateKeyEx` does; succeeds when the key already exists): what **New key…**
 runs.
 
-- **Core gives** `path`, a `string`: the key to create (`"HKCU\\Software\\App"`).
+- **Core gives**:
+  - `path`, a `string`: the key to create (`"HKCU\\Software\\App"`).
+  - `user`, a `string` (`required: false`, `default: ""`): target user for
+    `HKCU` ([Targeting another user's `HKCU`](#targeting-another-users-hkcu)).
 - **No result.** When the task ends with `ok: true`, core marks the key and its
-  ancestors up to the hive present in the machine's [registry
-  browser](../registry-browser/#what-feeds-it).
+  ancestors up to the hive present in the target scope of the machine's
+  [registry browser](../registry-browser/#what-feeds-it).
 
 ## delete_reg_key
 
@@ -950,14 +1072,17 @@ An agreed design, not built yet.
 
 Removes a Windows registry key: what **Delete key…** runs.
 
-- **Core gives** `path`, a `string`: the key to remove; and `recursive`, a
-  `bool`: when `true`, removes the key together with every subkey and value
-  under it (`RegDeleteTree`); when `false`, a key that still has subkeys stays
-  and the task fails, saying so.
+- **Core gives**:
+  - `path`, a `string`: the key to remove.
+  - `recursive`, a `bool`: when `true`, removes the key together with every
+    subkey and value under it (`RegDeleteTree`); when `false`, a key that still
+    has subkeys stays and the task fails, saying so.
+  - `user`, a `string` (`required: false`, `default: ""`): target user for
+    `HKCU` ([Targeting another user's `HKCU`](#targeting-another-users-hkcu)).
 - **No result.** A command must refuse the five hive roots (`HKCR`, `HKCU`,
   `HKLM`, `HKU`, `HKCC`), whatever `recursive` says. When the task ends with
-  `ok: true`, core marks the key and everything under it gone in the [registry
-  browser](../registry-browser/#what-feeds-it).
+  `ok: true`, core marks the key and everything under it gone in the target
+  scope of the [registry browser](../registry-browser/#what-feeds-it).
 
 ## set_reg_value
 
@@ -975,10 +1100,12 @@ Creates or updates a value on a Windows registry key: what **New value…** and
   - `value`, a `structured` param with `format: "reg_value"` ([Structured
     values](../minion-build/#structured-values)): `{"type", "data"}`, sent to
     the minion in its numbered CBOR form `reg-value-arg`.
+  - `user`, a `string` (`required: false`, `default: ""`): target user for
+    `HKCU` ([Targeting another user's `HKCU`](#targeting-another-users-hkcu)).
 - **No result.** Opens `path` and writes the value (`RegSetValueEx`), failing
   when the key does not exist (unless a command's own defaulted param creates
   it). When the task ends with `ok: true`, core records the value and its
-  `written` mark on the key in the [registry
+  `written` mark on the key in the target scope of the [registry
   browser](../registry-browser/#what-feeds-it).
 
 ## delete_reg_value
@@ -993,8 +1120,11 @@ Removes a value from a Windows registry key: what **Delete value…** runs.
   - `path`, a `string`: the key holding the value.
   - `name`, a `string` (`required: false`, `default: ""`): the value's name;
     `""` removes the key's `(Default)` value (`RegDeleteValue` with `""`).
+  - `user`, a `string` (`required: false`, `default: ""`): target user for
+    `HKCU` ([Targeting another user's `HKCU`](#targeting-another-users-hkcu)).
 - **No result.** When the task ends with `ok: true`, core marks the value gone
-  on `path` in the [registry browser](../registry-browser/#what-feeds-it).
+  on `path` in the target scope of the [registry
+  browser](../registry-browser/#what-feeds-it).
 
 ## file_stream
 

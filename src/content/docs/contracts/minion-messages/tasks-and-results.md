@@ -611,8 +611,10 @@ reg-piece = {
                         ;   not found 2, other 3, as a listing's): part 0,
                         ;   last, no subkeys or values
   ? 10: tstr,           ; err_msg: more on err, for a person
-  ? 11: tstr,           ; sid: for HKCU, the user SID of the token that opened
-                        ;   it ("S-1-5-21-…"): part 0 only
+  ? 11: tstr,           ; sid: for HKCU, the user SID of the hive that was
+                        ;   opened ("S-1-5-21-…"): part 0 only
+  ? 12: tstr,           ; user: for HKCU, the account name of the hive that was
+                        ;   opened ("CORP\\alice"): part 0 only
 }
 
 reg-subkey = {
@@ -655,9 +657,11 @@ flowchart LR
   `HKEY_LOCAL_MACHINE`, `HKCU` or `HKEY_CURRENT_USER`, `HKU` or `HKEY_USERS`,
   `HKCR` or `HKEY_CLASSES_ROOT`, `HKCC` or `HKEY_CURRENT_CONFIG`), with `\`
   between key names; core normalizes the hive to its short name. Under `HKCU`,
-  `sid` reports the user SID of the token that opened the key when the minion
-  has it, so core scopes the `HKCU` tree to that host user ([`HKCU` per host
-  user](../../registry-browser/#hkcu-per-host-user)).
+  `sid` and `user` report the SID and account name (`LookupAccountSidW`) of the
+  **target user hive** that was opened (not the calling process's own user when
+  a privileged session opened another user's `HKCU`), so core scopes the `HKCU`
+  tree to that target user while still recording the session that ran the task
+  ([`HKCU` per host user](../../registry-browser/#hkcu-per-host-user)).
 - **Whole versus `partial`.** A key listing whose pieces `0` to `last` all
   came and none says `partial` tells core what subkeys and values the key no
   longer has. One marked `partial` — cut short, or carrying only the subkeys
