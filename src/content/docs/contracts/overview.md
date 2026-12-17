@@ -115,7 +115,7 @@ Every contract in this section follows the same baseline:
 | [Connections](../channel-core-connections/) | The connection kinds, the control link, connection sockets, targets, failover | Channel ↔ Core | Built |
 | [Agentless Channels](../agentless-channels/) | `bind` kinds whose channel acts as the minion | Channel ↔ Core | Built |
 | [File Distribution](../file-distribution/) | Channels that hand out the files operators keep in an operation, by the files' distribution strategies: the params a channel declares, what core tells it, the files it asks for | Channel ↔ Core | Built |
-| [Minion Build](../minion-build/) | Build schemas, builds, the minion config, minion error codes | Core ↔ Factory | Built |
+| [Minion Build](../minion-build/) | Build schemas, builds, the minion config, minion error codes, self-describing artifact descriptors (`format`, `platform`, `traits`) and structured artifact `metadata` | Core ↔ Factory | Built; artifact traits and `metadata` draft |
 | [Task Processing](../task-processing/) | Command `preprocess` and `postprocess` hooks: a factory prepares a task's wire args and files before dispatch, and turns the minion's raw output into the task's result after | Core ↔ Factory | Built |
 | [Task Outsourcing](../task-outsourcing/) | Composite commands: their factory's code runs the session's other commands as subtasks, before and after the command's own op | Core ↔ Factory | Built |
 | [Factory Commands](../factory-commands/) | Commands a factory runs itself, never a minion, in every session of its builds | Core ↔ Factory | Built |

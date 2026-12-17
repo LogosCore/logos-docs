@@ -376,7 +376,38 @@ A build that returns no error after `UploadArtifact` succeeded. An error
 fails it: `factory.Fail(code, message)` with a code of the factory's own
 (`^[a-z0-9][a-z0-9_.-]{0,62}$`), and any other error as `build_failed`.
 `factory.Result` carries up to 32 `Warnings` (each 1,000 bytes at most; a
-longer warning fails the build as `invalid_result`), shown with the build. The SDK
+longer warning fails the build as `invalid_result`), shown with the build.
+
+:::caution[Draft]
+Artifact `Traits` and `Metadata` on `factory.Result` are an agreed design, not
+built yet ([Artifact descriptor and metadata](../../contracts/minion-build/#artifact-descriptor-and-metadata)).
+:::
+
+`factory.Result` may also return build-time `Traits` (`[]string`, each declared
+in the target's `traits` or `optional_traits`) and typed `Metadata`
+(`map[string]any`, checked against `schema.PlatformMetadata(target, platform)`):
+
+```go
+return factory.Result{
+    Traits: []string{"signed"},
+    Metadata: map[string]any{
+        "exports":    []string{"StartTelemetry"},
+        "mutex":      mutexName,
+        "signer":     certSubject,
+        "invocation": "rundll32.exe " + filename + ",StartTelemetry",
+    },
+}, nil
+```
+
+`factory-core` stamps `format` (from `job.Target.Format`) and `platform` (from
+`job.Request.Platform`) onto the uploaded `protocol.BuildArtifact`, merges the
+target's static `traits` with `Result.Traits`, validates `Metadata` (missing
+`required` fields, undeclared keys, type mismatches or > 64 KiB fail the build
+as `invalid_result`), and sends them on `artifact` in `factory.build.result`.
+Never write `secret` metadata values to the factory's logs, progress messages
+or `job.Log()`.
+
+The SDK
 reports these codes itself (`factory.CodeBuildFailed`, `CodeNoArtifact`,
 `CodeInvalidResult`, `CodeTimeout`, `CodeShutdown`, `CodePanic`):
 
@@ -645,7 +676,8 @@ self-signed certificate).
    Every channel, build field (`file` fields too) and connection parameter has
    a `num`, every minion command an `op` (save a composite with no op of its
    own) and each param going to the minion a `num` (omitted on op-less
-   composites, core's own action params, `factory_commands`, and `params`
+   composites, core's own action params, `factory_commands`, artifact
+   `metadata` fields *(draft)*, and `params`
    paired with `wire_params`); once given, a number stays its field's or
    command's. A field or target removed,
    renamed or given another meaning raises `version`; a command retired or

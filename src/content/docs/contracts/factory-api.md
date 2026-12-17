@@ -273,7 +273,9 @@ at two task-scoped endpoints authenticated by the same `Authorization: Bearer lg
   `build_id`, `description`, `target`, `platform`, `schema_version`,
   `created_by`, `created_at`, `started_at`, `finished_at`, `instance`,
   `factory_version`, `request`, `connection_descriptions`, `error_codes`,
-  `credential_revs`, `codec`, `warnings`, `artifact`, `files`).
+  `credential_revs`, `codec`, `warnings`, `artifact` — including its
+  [descriptor and `metadata`](../minion-build/#artifact-descriptor-and-metadata)
+  *(draft)* — `files`).
   - **When the build record was deleted**, `GET /api/factory/tasks/:task/build`
     still succeeds (`200`), returning `"build_deleted": true` alongside the
     fields snapshotted on the session (`build_id`, `target`, `platform`,

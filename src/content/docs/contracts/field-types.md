@@ -22,6 +22,7 @@ tests run alike.
 | A module's manifest | its properties, its actions' params | [Module Management](../module-management/#the-manifest) |
 | A channel's connection schema | each kind's fields (an endpoint's settings), each bind kind's target fields | [Minion Connection Schema](../minion-connection/#the-schema) |
 | A factory's build schema | the build's fields, its connection parameters per channel and kind | [Minion Build](../minion-build/#the-build-schema) |
+| A factory's artifact metadata *(draft)* | output metadata fields of built artifacts (no `num`, `platforms` allowed) | [Minion Build](../minion-build/#artifact-descriptor-and-metadata) |
 | A factory's commands | each command's params: a task's args | [Minion Build](../minion-build/#commands) |
 | A factory's factory commands | each factory command's params (no `num`, no `stream`) | [Factory Commands](../factory-commands/#a-factory-command) |
 
@@ -30,7 +31,7 @@ tests run alike.
 | Field | Meaning |
 |---|---|
 | `key` | Identifier, `^[a-z][a-z0-9_]{0,62}$`, unique within its list. |
-| `num` | The field's number on the wire, 1 to 65535: required of a build's fields and connection parameters, a connection schema's fields, and any command param sent to a minion, which a minion reads by number; refused for a module's own fields, for `factory_commands` params, for a `composite` command with no `op` of its own, for params core adds to a command of its [action](../task-results-and-actions/), and for `params` paired with `wire_params`. A number stays its field's: a new field takes one never used, and a removed field's is not given again ([Field numbers](../minion-connection/#field-numbers)). |
+| `num` | The field's number on the wire, 1 to 65535: required of a build's fields and connection parameters, a connection schema's fields, and any command param sent to a minion, which a minion reads by number; refused for a module's own fields, for artifact `metadata` fields *(draft)*, for `factory_commands` params, for a `composite` command with no `op` of its own, for params core adds to a command of its [action](../task-results-and-actions/), and for `params` paired with `wire_params`. A number stays its field's: a new field takes one never used, and a removed field's is not given again ([Field numbers](../minion-connection/#field-numbers)). |
 | `type` | One of the [types](#types). |
 | `label`, `description` | Shown in the UI. Up to 120 and 1000 bytes. |
 | `group`, `order`, `unit`, `placeholder` | UI hints only. |
@@ -46,7 +47,7 @@ tests run alike.
 | `max_size` | For `file`: the largest file, in bytes. For `structured`: the largest value, in bytes of its CBOR form. |
 | `when` | An action's or a command's param, and a connection schema's field ([Fields that depend on another](../minion-connection/#fields-that-depend-on-another)): it applies while another field of the same form, an `enum` with no `when` of its own, holds one of `values`: `{"key": "front", "values": ["forward"]}`. The UI shows it only then, and leaves it out of what it sends; one given otherwise is refused, its default is not filled in when `when` does not hold, and a `required` one is required only while it applies. A command's may name a param core adds to its [action](../task-results-and-actions/). A connection schema's names a field of its own list, a kind's fields or its target's, and the enum counts with its default when it has no value. Refused anywhere else: a property, a build's field, a connection parameter. |
 | `advanced` | An action's or a command's param only: one seldom changed. The UI shows it under More options, folded until opened or until it has a problem to show. Refused anywhere else. |
-| `platforms` | A build's field only: the platforms (`os/arch`, either half `any`) of the builds it applies to ([Fields for some platforms](../minion-build/#fields-for-some-platforms)). Refused anywhere else. |
+| `platforms` | A build's field (or artifact `metadata` field, *draft*) only: the platforms (`os/arch`, either half `any`) of the builds it applies to ([Fields for some platforms](../minion-build/#fields-for-some-platforms)). Refused anywhere else. |
 
 ## Types
 
@@ -104,7 +105,8 @@ not take is refused.
   operation's, so management refuses them ([Credentials](../credentials/#credential-fields)).
 - **One file or stream** per command at most.
 - **Status values** a module reports take any type but `secret`, `file`,
-  `stream`, `structured` and the credential types.
+  `stream`, `structured` and the credential types; a build's artifact
+  `metadata` *(draft)* takes the same plus `secret` (no `default`).
 
 ## Defaults
 

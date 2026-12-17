@@ -152,6 +152,7 @@ Declared in `module.register` under `build`:
 | `envelope` | Optional. How the minions write a message as plaintext: `cbor` (the default) or `json`, core's, or the factory's own, `<module_name>.<name>`, which it translates ([Codecs](../minion-messages/codecs/)). |
 | `codec` | Required when the schema or a target names a suite or an envelope of the factory's own, refused otherwise: `growth` (percent, 100 to 400), `overhead` (bytes, 0 to 4096) and `timeout` (a duration, 100 ms to 30 s; 5 s by default), what the factory's [translation](../minion-messages/codecs/#a-builds-codec) may take. |
 | `fields[]` | Build parameters shared by every target. Field specs as in a [management manifest](../module-management/#fields), plus the [types below](#field-types-for-builds); one may be for some platforms alone ([Fields for some platforms](#fields-for-some-platforms)). |
+| `metadata[]` *(draft)* | Optional. Output metadata fields shared by every target's artifacts ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata)); one may be for some platforms alone (`platforms`). Carry no `num`. |
 | `targets[]` | What the factory can produce, at least one. |
 | `commands[]` | Optional. What the minions can do. Operators pick each build's [commands](#commands) from its target's. |
 | `factory_commands[]` | Optional. Commands the factory runs itself, never a minion, in every session of its builds ([Factory Commands](../factory-commands/)). |
@@ -169,9 +170,12 @@ A target:
 |---|---|
 | `id` | Identifier, unique in the schema, `^[a-z][a-z0-9_-]{0,62}$`. |
 | `label`, `description` | Shown in the UI. |
-| `format` | What the artifact is: `exe`, `dll`, `elf`, `so`, `macho`, `dylib`, `bin` (raw shellcode), `script`, `zip`, or another name of the same form. Shown and filtered on; the factory names the file. |
+| `format` | What the artifact is: `exe`, `dll`, `elf`, `so`, `macho`, `dylib`, `bin` (raw shellcode), `ps1`, `php`, `js`, `zip`, or another slug of the same form ([canonical names](#artifact-descriptor-and-metadata)). Checked by form only, so a new format needs no protocol release; shown and filtered on, and the factory names the file. |
 | `platforms[]` | Where the artifact runs, as `os/arch` with Go's names (`windows/amd64`, `linux/arm64`, `darwin/arm64`). `any` stands for either half: `any/any` for a script. Checked by form only, so a new platform needs no protocol release. |
+| `traits[]` *(draft)* | Optional. Capability and ABI traits guaranteed on every artifact of this target (`pic`, `export`, `service`, `browser`, …: [Artifact descriptor and metadata](#artifact-descriptor-and-metadata)). |
+| `optional_traits[]` *(draft)* | Optional. Traits an artifact of this target may add at build time in [`factory.build.result`](#factorybuildresult) (`signed`, `debug`, `gui`, `console`, …), disjoint from `traits[]`. |
 | `fields[]` | Parameters of this target only, added to the shared ones; one may be for some of its platforms alone ([Fields for some platforms](#fields-for-some-platforms)). |
+| `metadata[]` *(draft)* | Optional. Output metadata fields of this target's artifacts only, added to the schema's `metadata[]` ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata)); one may be for some of its platforms alone (`platforms`). Carry no `num`. |
 | `channels[]` | Optional. Narrows the factory's `channels` for this target, to channel kinds, `versions` and connection `kinds` (names only) the factory lists. The connection parameters stay the factory's. |
 | `opens[]` | Optional. Narrows what this target's tunnel commands open (their `opens[]`), for a platform that has less: a Linux build has no named pipes. Empty: all of them. |
 | `crypto`, `envelope` | Optional. Replace the schema's for this target's builds ([Codecs](../minion-messages/codecs/)): one factory may build a minion in a compiled language and one in a script. A target whose codec is not core's CBOR with core's suite connects through no [agentless](../agentless-channels/) kind: core refuses such a build. |
@@ -218,10 +222,12 @@ A target:
   the schema of the instance that took it
   ([Build records](#build-records-and-minions)).
 
-Limits: 32 targets, 64 fields per target (shared ones included), 1 to 16
-platforms per target, 1 to 16 channel kinds with 1 to 16 versions each, 32
-connection parameters per connection kind (`channels[].kinds[].fields`), 256
-commands, 256 factory commands, 32 params per command or factory command.
+Limits: 32 targets, 64 fields per target (shared ones included), 64 metadata
+fields per target *(draft, shared ones included)*, 32 traits per target *(draft,
+`traits` and `optional_traits` together)*, 1 to 16 platforms per target, 1 to
+16 channel kinds with 1 to 16 versions each, 32 connection parameters per
+connection kind (`channels[].kinds[].fields`), 256 commands, 256 factory
+commands, 32 params per command or factory command.
 
 ### Connection parameters
 
@@ -608,6 +614,150 @@ own but for the fixed 1 and 2:
 | 3 | Its config does not read |
 | 4 | Built without core's keys |
 | 5 | No connection it can use |
+
+### Artifact descriptor and metadata
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+Every build artifact carries a **self-describing descriptor** — its `format`,
+`platform` and `traits` — and optional typed **`metadata`** values produced by
+the factory when it compiled or rendered the artifact (for example exported DLL
+symbols, a per-build mutex or named-pipe identifier, a PE import hash, an entry
+offset, a code-signing subject, or a generated stager secret). Both live on the
+`artifact` object itself, from `factory.build.result` through core's stored
+record, GraphQL and [`GET /api/factory/tasks/:task/build`](../factory-api/#reading-the-session-and-its-build).
+
+```json
+{
+  "id": "windows-dll",
+  "label": "Windows DLL",
+  "format": "dll",
+  "platforms": ["windows/amd64", "windows/386"],
+  "traits": ["export"],
+  "optional_traits": ["signed", "debug"],
+  "metadata": [
+    { "key": "exports", "type": "string_list", "label": "Exports", "required": true },
+    { "key": "mutex", "type": "string", "label": "Mutex", "group": "Indicators", "order": 1 },
+    { "key": "signer", "type": "string", "label": "Signer", "group": "Signature", "order": 2 },
+    { "key": "invocation", "type": "string", "format": "multiline", "label": "Invocation", "order": 3 }
+  ]
+}
+```
+
+And in [`factory.build.result`](#factorybuildresult) when the build succeeds:
+
+```json
+{
+  "filename": "WinTelemetry.dll",
+  "size": 184320,
+  "sha256": "28afe4a10a4a7d593623dcd1eee11f519b056d2bfdda4c7b0bd7a57fc3a5fc8b",
+  "media_type": "application/vnd.microsoft.portable-executable",
+  "format": "dll",
+  "platform": "windows/amd64",
+  "traits": ["export", "signed"],
+  "metadata": {
+    "exports": ["StartTelemetry"],
+    "mutex": "Global\\mtx_42b9c1",
+    "signer": "CN=Example Corp",
+    "invocation": "rundll32.exe WinTelemetry.dll,StartTelemetry"
+  }
+}
+```
+
+#### Canonical `format` names
+
+`format` is checked by slug form (`^[a-z][a-z0-9_-]{0,62}$`) so a custom format
+needs no protocol release. Modules use these canonical names (`protocol.Format*`)
+wherever one fits so that filters, API callers and downstream tooling agree on
+what an artifact is:
+
+| Group | Canonical `format` slugs |
+|---|---|
+| Native binaries and code | `exe`, `dll`, `elf`, `so`, `macho`, `dylib`, `bin` (raw position-independent shellcode) |
+| Scripts | `ps1`, `php`, `js`, `py`, `sh`, `bat` (each concrete language rather than a generic `script`) |
+| Packages, installers and archives | `zip`, `tar-gz`, `7z`, `rar`, `msi`, `iso`, `crx`, `xpi`, `dmg`, `deb`, `rpm` |
+
+#### `platform` and `traits`
+
+- **`platform`** on `artifact` is the build's `platform` (`windows/amd64`,
+  `windows/any`, `any/any`). `factory-core` fills `format` (from `target.format`)
+  and `platform` (from `request.platform`) automatically; core checks them when
+  given and fills them in when absent. For builds recorded before artifacts
+  carried them, core synthesizes `format` from the build's stored schema and
+  `platform` from `Build.platform`.
+- **`traits` and `optional_traits`** are slugs (`^[a-z][a-z0-9_-]{0,62}$`),
+  unique within each list and disjoint from each other, up to 32 per target in
+  all:
+  - `traits` hold on **every** build of the target (known from the schema
+    before building).
+  - `optional_traits` are traits a build of the target **may** report at build
+    time (`factory.Result.Traits` → `artifact.traits`), depending on the
+    build's values (for example `signed` only when a signing credential was
+    given, or `debug` on a debug build).
+  - Any trait reported in `factory.build.result` outside
+    `target.traits ∪ target.optional_traits` fails validation (`invalid_result`
+    in `factory-core`, `validation_failed` in core). Core stores
+    `artifact.traits` as the deduplicated union `target.traits ∪ result.traits`
+    in target-declaration order (`traits` first, then `optional_traits`).
+
+#### Declaring and validating `metadata`
+
+A factory declares output metadata fields with [`FieldSpec`](../field-types/)
+in `BuildSchema.metadata` (shared by all targets) and `BuildTarget.metadata`
+(target-specific):
+
+- **Keys and platforms.** Keys are unique across `BuildSchema.metadata` and
+  each target's `metadata` (a separate namespace from input `fields`, so a
+  target with an optional `mutex` input may also report the effective `mutex`
+  in `metadata`). `platforms` narrows a metadata field to builds for matching
+  platforms, by the same rules as [input fields](#fields-for-some-platforms)
+  (`BuildSchema.PlatformMetadata(target, platform)`).
+- **No `num`.** Minions never read build results, so `num` is omitted and
+  refused on metadata field specs, as on `factory_commands` params and
+  management `status` fields.
+- **Types and constraints.** Metadata fields take `string` (including `format`:
+  `multiline`, `path`, `user_agent`, `media_type`, `timezone`), `int`,
+  `number`, `bool`, `enum`, `duration`, `bytes`, `url`, `datetime`, `secret`,
+  `string_list`, `string_map` and `enum_list`. `file`, `stream`, `credential`,
+  `credential_list` and `structured` are refused, and so are `default`, `when`
+  and `advanced`: a factory reports what it actually built, or leaves an
+  optional field out.
+- **`required` guarantees output.** A `required: true` metadata field (among
+  those applying to the build's target and platform) must be present and
+  non-empty in `artifact.metadata` on every succeeded build. Undeclared keys,
+  off-platform keys, missing required keys or values breaking their `FieldSpec`
+  constraints fail the build (`invalid_result` in `factory-core`,
+  `validation_failed` in core). Total JSON size of `artifact.metadata` is
+  capped at 64 KiB (`protocol.MaxArtifactMetadataBytes`).
+- **`secret` metadata.** Like a `secret` build input field, a `secret` metadata
+  value (such as a per-build stager key or password) is operation data kept on
+  the build's artifact record and masked in the UI with a reveal/copy control.
+  Factories must never write it to logs, progress messages or the build log
+  ([Architecture Rules](../../contributing/architecture-rules/), 9), and core
+  excludes `secret` metadata values from `builds` full-text search indexing.
+
+#### Well-known traits and metadata contracts
+
+Any valid slug may be used as a trait. For cross-module traits in the protocol's
+vocabulary (`protocol.Trait*`), `ValidateBuildSchema` enforces standard
+metadata keys and types so independent factories never diverge on field names:
+
+| Trait | Meaning | Metadata contract |
+|---|---|---|
+| `pic` | Position-independent raw machine code executable directly in memory | Reserves `entry_offset` (`int`, `min: 0`; byte offset of the entry point, `0` when omitted) |
+| `export` | Shared library invoked through one or more exported symbols (e.g. `rundll32`) | **Requires** `exports` (`string_list`; `required: true` when `export` is in `target.traits`, and required in `artifact.metadata` whenever `artifact.traits` carries `export`) |
+| `dllmain` | Shared library whose entrypoint runs automatically on load (`DllMain` / constructor) | None |
+| `service` | Service binary speaking the OS service control protocol (e.g. Windows SCM) | Reserves `service_name` (`string`) |
+| `signed` | Code-signed artifact | Reserves `signer` (`string`, certificate subject or thumbprint) |
+| `static` | Statically linked native binary with no dynamic runtime dependencies | None |
+| `console`, `gui` | Console or graphical subsystem binary | None |
+| `browser`, `node`, `esm` | JavaScript runtime environment and module format | None |
+| `debug` | Built with debug symbols, assertions or diagnostic output enabled | None |
+
+"Reserves `<key>` (`<type>`)" means declaring `<key>` is optional, but if the
+target's effective metadata declares `<key>`, it must have that `FieldType`.
 
 ## Build files
 
@@ -1067,6 +1217,9 @@ and when it failed:
 ```
 
 - The artifact is uploaded to `artifact.upload_url` before the result is sent.
+- *(Draft)* `artifact` may also carry `format`, `platform`, `traits` and
+  `metadata` ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata),
+  `metadata` up to 64 KiB), checked against the build's target and platform.
 - What the minion can do is no part of the result: it is the request's
   `commands`, which the factory built in, or it failed the build.
 - `warnings` and `log` (the build output, its last 64 KiB) are shown with the
@@ -1190,9 +1343,13 @@ equal to today's defaults left out so they read as defaults. The new build gets
 a new build id and new keys: two artifacts never share
 an identity.
 
-An artifact is kept until an operator deletes it (the build record stays) or
-the operation is deleted, which deletes its builds, artifacts, build files and
-minions, and cancels its unfinished builds.
+An artifact is kept until an operator deletes it (the build record stays,
+keeping the artifact's `filename`, `size`, `sha256`, `media_type` and — *draft* —
+its `format`, `platform`, `traits` and `metadata`, with `deleted: true` in place
+of the bytes) or the operation is deleted, which deletes its builds, artifacts,
+build files and minions, and cancels its unfinished builds. *(Draft)* Recording
+a succeeded result also indexes the artifact's `filename`, `format`, `traits`
+and non-`secret` `metadata` values into the build's search text.
 
 An operator can also **turn off new sessions** on a build, whatever its state,
 without deleting the build record, its artifact, or its logs. While turned off,
@@ -1325,7 +1482,11 @@ channel's in its connection rows, a command's `op` and its params' `num`s),
 for whoever writes a minion that reads them. The GraphQL types carry them too
 (`ModuleField.num`, `BuildChannel.num`, `BuildCommand.op`). Its
 [minion error codes](#minion-error-codes) are there as well, and on each of
-its builds' Overview (`BuildSchema.errorCodes`).
+its builds' Overview (`BuildSchema.errorCodes`). *(Draft)* A succeeded build's
+Overview also shows the artifact's `format`, `platform`, `traits` and grouped
+`metadata` (`secret` values masked), rendered from `BuildArtifact.metadataFields`
+(resolved from the build's stored `schema_id`, so historical builds keep their
+types and labels even when the factory upgrades or stops).
 
 The API is GraphQL: the queries `factoryKinds`, `buildFiles`, `builds` (paged,
 with the same search and filters), `build` (its `request` is the
@@ -1470,3 +1631,27 @@ downloads an artifact.
   So the factory declares them, and core shows them where an operator looks
   up a minion: nothing in core acts on a code yet. A code is a byte so that
   it means the same on every OS a target runs on.
+- **Self-describing artifacts, with `metadata` on `artifact` *(draft)*.**
+  Putting `format`, `platform`, `traits` and `metadata` together on `artifact`
+  rather than splitting `metadata` onto the build record guarantees by
+  construction that output metadata exists if and only if an artifact was
+  produced, keeps traits (`export`, `signed`) next to their values (`exports`,
+  `signer`), survives byte deletion (`deleted: true` keeps the artifact record
+  while dropping the SeaweedFS object), and makes every artifact a portable,
+  self-contained descriptor for task hooks and downstream tooling.
+- **Static and optional traits *(draft)*.** Separating `traits` (true of every
+  build of the target) from `optional_traits` (decided per build from its
+  values, such as `signed` or `debug`) lets schemas advertise upfront both what
+  a target guarantees and what it can emit, while catching misspelled traits at
+  build end rather than passing arbitrary unvalidated strings.
+- **Trait contracts on metadata, not a closed metadata schema *(draft)*.**
+  Factories need freedom to report module-specific indicators (`mutex`,
+  `pipe_name`, `imphash`, `invocation`) without a protocol release, while
+  shared properties such as exported symbols (`export` → `exports`) or PIC
+  offsets (`pic` → `entry_offset`) must use one key and type across factories.
+  Binding standard keys to opt-in protocol traits, the way command `action`s
+  bind standard params, gives both.
+- **`metadataFields` from the build's stored schema *(draft)*.** Resolving
+  `BuildArtifact.metadataFields` from the build's snapshotted `schema_id`
+  rather than `factoryKinds` keeps `secret` masking, units, groups and formats
+  intact for historical builds after a factory upgrades or deregisters.

@@ -236,7 +236,7 @@ build metadata when the build record was deleted;
 | `credential_revs` | The revision of each credential the request carries, by id. |
 | `codec` | What the factory declared of the layers it translates, for a codec of its own ([Codecs](../minion-messages/codecs/)). |
 | `warnings` | What its result warned of. |
-| `artifact` | What it produced: `filename`, `size`, `sha256`, `media_type`, and a `url` to fetch it; `deleted` in place of the `url` once an operator removed its bytes. |
+| `artifact` | What it produced: `filename`, `size`, `sha256`, `media_type` (and, *draft*, `format`, `platform`, `traits` and `metadata`: [Artifact descriptor and metadata](../minion-build/#artifact-descriptor-and-metadata)), and a `url` to fetch it; `deleted` in place of the `url` once an operator removed its bytes. |
 | `files` | The build files its values name, by id, as the request names them, each with a new `url`. |
 
 #### Not given
