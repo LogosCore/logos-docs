@@ -19,7 +19,7 @@ module against them, start with the guides:
 | **The control link** | a WebSocket per channel instance (`/api/channel/link`) | core's calls and opens (`bind-call`, opening `bind-persistent`) | [Connections](../channel-core-connections/) |
 | **The factory link** | a WebSocket per factory instance that translates a codec (`/api/factory/link`) | messages to translate, and keys | [Codecs](../minion-messages/codecs/) |
 | **The control plane** | RabbitMQ (AMQP) | lifecycle, management, the live log tail, builds, composite commands, factory commands, file distribution, events | [AMQP Envelope](../amqp-envelope/), [Routing](../amqp-conventions/) |
-| **Build files** | HTTP, links core hands each build | a build's files to its factory, its artifact to core | [Minion Build](../minion-build/#build-files) |
+| **Build files** | HTTP, links core hands each build | a build's files (and, *draft*, input build artifacts) to its factory, its artifact to core | [Minion Build](../minion-build/#build-files) |
 | **Task transfers** | HTTP, links core hands a task's calls (`/api/factory/tasks/…`) | a task's output, data, files, build files and artifact between core and its factory | [Task Outsourcing](../task-outsourcing/#what-travels-and-how), [Factory Commands](../factory-commands/#factorycommand) |
 | **Factory API access** | HTTP, `/api/v1/graphql` and REST with a task's `lgf_…` bearer token | reading the session, its build or the operation, and writing findings, wiki pages or task-board items for a task | [Factory API Access](../factory-api/) |
 | **Distributed files** | HTTP, the link core hands a channel's granted fetch | an operation file to the channel instance that distributes it | [File Distribution](../file-distribution/#asking-for-a-file) |
@@ -115,7 +115,7 @@ Every contract in this section follows the same baseline:
 | [Connections](../channel-core-connections/) | The connection kinds, the control link, connection sockets, targets, failover | Channel ↔ Core | Built |
 | [Agentless Channels](../agentless-channels/) | `bind` kinds whose channel acts as the minion | Channel ↔ Core | Built |
 | [File Distribution](../file-distribution/) | Channels that hand out the files operators keep in an operation, by the files' distribution strategies: the params a channel declares, what core tells it, the files it asks for | Channel ↔ Core | Built |
-| [Minion Build](../minion-build/) | Build schemas, builds, the minion config, minion error codes, self-describing artifact descriptors (`format`, `platform`, `traits`) and structured artifact `metadata` | Core ↔ Factory | Built; artifact traits and `metadata` draft |
+| [Minion Build](../minion-build/) | Build schemas, minion and bundle builds, artifact inputs and `accepts` matching, the minion config, minion error codes, self-describing artifact descriptors (`format`, `platform`, `traits`) and structured artifact `metadata` | Core ↔ Factory | Built; bundle targets and artifact inputs draft |
 | [Task Processing](../task-processing/) | Command `preprocess` and `postprocess` hooks: a factory prepares a task's wire args and files before dispatch, and turns the minion's raw output into the task's result after | Core ↔ Factory | Built |
 | [Task Outsourcing](../task-outsourcing/) | Composite commands: their factory's code runs the session's other commands as subtasks, before and after the command's own op | Core ↔ Factory | Built |
 | [Factory Commands](../factory-commands/) | Commands a factory runs itself, never a minion, in every session of its builds | Core ↔ Factory | Built |

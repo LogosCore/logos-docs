@@ -2,7 +2,9 @@
 title: "Writing a Factory"
 ---
 
-A factory builds minions. It declares a [build
+A factory builds minions — or, with `kind: "bundle"` targets *(draft)*,
+packages and transforms existing build artifacts into new ones ([Bundles and
+artifact inputs](../../contracts/minion-build/#bundles-and-artifact-inputs)). It declares a [build
 schema](../../contracts/minion-build/#the-build-schema) when it registers;
 core turns each build an operator makes into a `factory.build` request, and
 the factory builds an artifact with the minion's keys and settings in it,
@@ -348,6 +350,8 @@ func (b *builder) Build(ctx context.Context, job *factory.Job) (factory.Result, 
 | `Log()`, `Logf` | The build log. factory-core sends it to core as it is written, line by line (lines > 4 KiB split on UTF-8 boundaries; batched every 250 ms in chunks up to 500 lines / 64 KiB, with a 4 MiB queue dropping oldest lines when behind, and up to 10 s final flush), each line with the step it was written in (before the first `Step`, the plan's first step's) and when ([`factory.build.log`](../../contracts/minion-build/#factorybuildlog)). Its last 64 KiB also go with the result, for a core that does not take the live log. A partial line flushes when `\n` arrives, when it reaches 4 KiB, when `Step` moves to a different planned step, or when the build ends. |
 | `File(key)` | The file a `file` field names: the field's value is its id, the file is in `Request.Files`. (For `credential` or `credential_list` build fields, read `job.Request.Credentials[id]` or `protocol.FieldCredentials(spec, val, job.Request.Credentials)`.) |
 | `ReadFile`, `Download` | Fetch a file from core, into memory (small files) or to a path on disk, its size and SHA-256 checked; nothing is left at the path when it fails. |
+| `Input(key)`, `Inputs(key)` *(draft)* | Resolve a single-build or multi-build [artifact input](../../contracts/minion-build/#bundles-and-artifact-inputs) slot from `Request.Inputs` and `Request.InputArtifacts`, returning `protocol.BuildInputArtifact` (descriptor, `metadata` and signed `url`). |
+| `ReadInput`, `DownloadInput` *(draft)* | Stream an input build's artifact from core into memory or to a path on disk, checking its `size` and `sha256` against `BuildInputArtifact`. |
 | `UploadArtifact` | Spool the artifact to a temporary file, refuse one over the request's `max_size` (`artifact_too_large`), and upload it to core with its length; its size and SHA-256 go into the result. A second upload replaces the first. |
 
 All `*factory.Job` methods are safe for concurrent use. `Build` must return when `ctx` ends: the build was cancelled, ran out of
@@ -378,11 +382,6 @@ fails it: `factory.Fail(code, message)` with a code of the factory's own
 `factory.Result` carries up to 32 `Warnings` (each 1,000 bytes at most; a
 longer warning fails the build as `invalid_result`), shown with the build.
 
-:::caution[Draft]
-Artifact `Traits` and `Metadata` on `factory.Result` are an agreed design, not
-built yet ([Artifact descriptor and metadata](../../contracts/minion-build/#artifact-descriptor-and-metadata)).
-:::
-
 `factory.Result` may also return build-time `Traits` (`[]string`, each declared
 in the target's `traits` or `optional_traits`) and typed `Metadata`
 (`map[string]any`, checked against `schema.PlatformMetadata(target, platform)`):
@@ -406,6 +405,65 @@ target's static `traits` with `Result.Traits`, validates `Metadata` (missing
 as `invalid_result`), and sends them on `artifact` in `factory.build.result`.
 Never write `secret` metadata values to the factory's logs, progress messages
 or `job.Log()`.
+
+### Bundle targets and artifact inputs
+
+:::caution[Draft]
+Bundle targets and `inputs` on `factory.Job` are an agreed design, not built yet
+([Bundles and artifact inputs](../../contracts/minion-build/#bundles-and-artifact-inputs)).
+:::
+
+A factory that wraps or packages existing builds declares `Kind:
+protocol.BuildKindBundle` (`"bundle"`) on those targets and lists their slots in
+`Inputs` (a pure-bundle factory omits `Channels`, `Crypto`, `Commands` and field
+`Num`s altogether):
+
+```go
+schema := protocol.BuildSchema{
+    SchemaVersion: protocol.BuildSchemaV3,
+    Version:       1,
+    Targets: []protocol.BuildTarget{{
+        ID:             "pic-to-exe",
+        Kind:           protocol.BuildKindBundle,
+        Label:          "PIC to Windows executable",
+        Format:         protocol.FormatEXE,
+        Platforms:      []string{"windows/amd64", "windows/386"},
+        PlatformFrom:   "payload",
+        OptionalTraits: []string{protocol.TraitGUI, protocol.TraitConsole},
+        Inputs: []protocol.BuildInput{{
+            Key:      "payload",
+            Label:    "Shellcode payload",
+            Required: true,
+            Accepts: &protocol.ArtifactAccepts{
+                Formats:   []string{protocol.FormatBin},
+                Platforms: []string{"windows/amd64", "windows/386"},
+                Traits:    []string{protocol.TraitPIC},
+            },
+        }},
+        Fields: []protocol.FieldSpec{{
+            Key: "subsystem", Type: protocol.FieldEnum, Label: "Subsystem", Default: "gui",
+            Options: []protocol.EnumOption{{Value: "gui"}, {Value: "console"}},
+        }},
+    }},
+}
+```
+
+Inside `Build`, `job.Input("payload")` (or `job.Inputs("items")` for a
+`Multiple: true` slot) returns the `protocol.BuildInputArtifact` — its
+`Format`, `Platform`, `Traits` and `Metadata` included — and `job.ReadInput` /
+`job.DownloadInput` fetches and verifies its bytes:
+
+```go
+in, ok := job.Input("payload")
+if !ok {
+    return factory.Result{}, factory.Fail("missing_input", "payload input is required")
+}
+entryOffset, _ := protocol.ArgInt(in.Metadata, "entry_offset") // 0 when omitted
+shellcode, err := job.ReadInput(ctx, in)                       // size and SHA-256 checked
+if err != nil {
+    return factory.Result{}, factory.Fail("input_unreadable", err.Error())
+}
+```
 
 The SDK
 reports these codes itself (`factory.CodeBuildFailed`, `CodeNoArtifact`,
@@ -449,6 +507,7 @@ before the builder sees it:
 | `error_codes` | Drawn exit codes for non-fixed error codes when `error_codes_per_build` is on (`job.Request.ExitCode(code)`). | Yes (not part of `minion_config`: baked in separately). |
 | `envelope` | The target's envelope, present when it is not `cbor`. | Yes. |
 | `values`, `files`, `credentials` | Every field with a value or a default; the files and credentials they name. | The factory's choice. A file's bytes are the factory's to handle. |
+| `inputs`, `input_artifacts` *(draft)* | Input slot bindings (`key` → `[]build_id`) and each source build's artifact descriptor, `metadata` and signed download `url`. | Wrapped or transformed into the output artifact (`bundle` targets omit `crypto`, `connections`, `failover`, `commands`, `max_tasks`, `compression`, `session_id`, `error_codes`, `envelope` and `minion_config`). |
 | `minion_config` | For a schema that declares `minion_config`: the settings above, numbered ([below](#the-minion-config)). | The factory's choice. |
 | `artifact`, `deadline`, `actor` | Where the artifact goes and how large it may be, when core stops waiting, who built. | No. |
 

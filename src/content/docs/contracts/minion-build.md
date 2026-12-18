@@ -2,13 +2,17 @@
 title: "Minion Build"
 ---
 
-Factories build minions. What a factory can produce, and what each build needs,
+Factories build minions — and, with [bundle targets](#bundles-and-artifact-inputs)
+*(draft)*, package or transform existing build artifacts into new ones (an
+archive, a browser extension, an executable loader around position-independent
+shellcode). What a factory can produce, and what each build needs,
 depends on the factory: one builds Windows services and Linux binaries, another
-only scripts. So **each factory declares it**, as a **build schema** sent at
+only scripts, a third only bundles. So **each factory declares it**, as a **build schema** sent at
 [registration](../module-lifecycle/#moduleregister), the same way a channel
 declares its [connection schema](../minion-connection/). The app builds its
 forms from the schema. Core validates what operators enter, adds the minion's
-identity, connection settings and payload crypto keys, and asks
+identity, connection settings and payload crypto keys (or, for a bundle, links
+to its input artifacts and their descriptors), and asks
 the factory to build.
 
 ```mermaid
@@ -146,54 +150,60 @@ Declared in `module.register` under `build`:
 |---|---|
 | `schema_version` | Format of this structure: `"3"` (connection kinds, each with its own parameters, per channel; commands and their params numbered). `"1"` and `"2"` are no longer taken. |
 | `version` | Version of the factory's parameter set, from 1. Raised when values saved against the previous set would build something else or fail: a field or target removed, renamed or given another meaning. Adding an optional field or a target does not need it. |
-| `channels[]` | At least one: the channel kinds the minions can speak: `module_name`, the connection schema `versions` they read (1 to 16), and `kinds`; and `num`, the channel's number in a [minion config](#the-minion-config), 1 to 65535, once in the schema. |
+| `channels[]` | Required (at least one) when the schema has any `minion` target; omitted and refused on a pure-bundle schema *(draft)*: the channel kinds the minions can speak: `module_name`, the connection schema `versions` they read (1 to 16), and `kinds`; and `num`, the channel's number in a [minion config](#the-minion-config), 1 to 65535, once in the schema. |
 | `channels[].kinds[]` | At least one, in the factory's order of preference: the [connection kinds](../channel-core-connections/#kinds-in-the-build-schema-and-in-builds) the minions support through that channel, each `kind` with optional `fields`, the factory's own [connection parameters](#connection-parameters) for a connection of that kind, in full. |
-| `crypto` | Optional. The payload crypto suite the minions implement. Core's, whose keys core generates for each minion: only `aes-256-cbc-hmac-sha256` (AES-256-CBC, then HMAC-SHA256 over the ciphertext) for now, and core refuses a registration with another suite without a dot (`validation_failed`). Or the factory's own, `<module_name>.<name>`, which the factory translates and makes the keys of ([Codecs](../minion-messages/codecs/)). |
-| `envelope` | Optional. How the minions write a message as plaintext: `cbor` (the default) or `json`, core's, or the factory's own, `<module_name>.<name>`, which it translates ([Codecs](../minion-messages/codecs/)). |
+| `crypto` | Optional (refused on a pure-bundle schema, *draft*). The payload crypto suite the minions implement. Core's, whose keys core generates for each minion: only `aes-256-cbc-hmac-sha256` (AES-256-CBC, then HMAC-SHA256 over the ciphertext) for now, and core refuses a registration with another suite without a dot (`validation_failed`). Or the factory's own, `<module_name>.<name>`, which the factory translates and makes the keys of ([Codecs](../minion-messages/codecs/)). |
+| `envelope` | Optional (refused on a pure-bundle schema, *draft*). How the minions write a message as plaintext: `cbor` (the default) or `json`, core's, or the factory's own, `<module_name>.<name>`, which it translates ([Codecs](../minion-messages/codecs/)). |
 | `codec` | Required when the schema or a target names a suite or an envelope of the factory's own, refused otherwise: `growth` (percent, 100 to 400), `overhead` (bytes, 0 to 4096) and `timeout` (a duration, 100 ms to 30 s; 5 s by default), what the factory's [translation](../minion-messages/codecs/#a-builds-codec) may take. |
-| `fields[]` | Build parameters shared by every target. Field specs as in a [management manifest](../module-management/#fields), plus the [types below](#field-types-for-builds); one may be for some platforms alone ([Fields for some platforms](#fields-for-some-platforms)). |
-| `metadata[]` *(draft)* | Optional. Output metadata fields shared by every target's artifacts ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata)); one may be for some platforms alone (`platforms`). Carry no `num`. |
+| `fields[]` | Shared build parameters. Field specs as in a [management manifest](../module-management/#fields), plus the [types below](#field-types-for-builds); one may be for some platforms alone ([Fields for some platforms](#fields-for-some-platforms)). *(Draft)* When the schema has any `minion` target, `fields[]` are numbered (`num` required) and apply to `minion` targets alone; on a pure-bundle schema, `fields[]` apply to every `bundle` target and omit `num`. |
+| `metadata[]` | Optional. Output metadata fields shared by every target's artifacts ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata)); one may be for some platforms alone (`platforms`). Carry no `num`. |
 | `targets[]` | What the factory can produce, at least one. |
-| `commands[]` | Optional. What the minions can do. Operators pick each build's [commands](#commands) from its target's. |
-| `factory_commands[]` | Optional. Commands the factory runs itself, never a minion, in every session of its builds ([Factory Commands](../factory-commands/)). |
-| `error_codes[]` | Optional. What the minions' exit codes mean: the factory's own [minion error codes](#minion-error-codes), for operators to look up. |
-| `error_codes_per_build` | Optional, `false` by default. Each build's minion exits with codes of its own, which core draws as it queues the build ([Codes per build](#codes-per-build)) and the request carries (`error_codes`), unless the operator turns that off. Needs an error code that is not `fixed`. |
-| `failover` | Optional, `false` by default. The minions honor a build's [failover settings](../channel-core-connections/#failover): they move between their connections on their own as those say. Without it the settings still reach the factory, which may ignore them; the build form says so. |
-| `max_tasks` | Optional, `false` by default. The minions' limit of tasks at once is the operators' to set: a build says how many (`max_tasks` in the request, under Commands in the build form), their `hello` says it, and core changes it live ([Max tasks](../minion-messages/tasks-and-results/#max-tasks)). Without it a build has no limit to set, and a minion runs as many as its factory made it (one at a time, say), which its `hello` may report but nothing changes. |
-| `compression` | Optional. The algorithms the minions inflate: `["deflate"]`, the one the protocol has. A build packs its messages with it unless the operator turns that off (`compression` in the request, Compress messages in the build form): core packs the items it sends the minion where that pays, and the minion may pack its own ([Compression](../minion-messages/wire-format/#compression)). Without it core packs nothing for its minions. |
-| `persisted_sessions` | Optional, `false` by default. The minions can claim a persisted session: built with a `session_id`, they claim it in their `hello` (see [Persisted sessions](../minion-messages/sessions/#persisted-sessions)). Operators can build such a minion from a session only for a factory that says so. |
-| `minion_config` | Optional, `false` by default. The factory wants each build's settings numbered, as a minion reads them: core sends a [minion config](#the-minion-config) with each build request (`minion_config`), numbered CBOR for the factory to use as it decides. Every schema numbers its channels, fields and connection parameters, so core can make one for any build. |
+| `commands[]` | Optional (refused on a pure-bundle schema, *draft*). What the minions can do. Operators pick each minion build's [commands](#commands) from its target's. |
+| `factory_commands[]` | Optional (refused on a pure-bundle schema, *draft*). Commands the factory runs itself, never a minion, in every session of its minion builds ([Factory Commands](../factory-commands/)). |
+| `error_codes[]` | Optional (refused on a pure-bundle schema, *draft*). What the minions' exit codes mean: the factory's own [minion error codes](#minion-error-codes), for operators to look up. |
+| `error_codes_per_build` | Optional, `false` by default (refused on a pure-bundle schema, *draft*). Each build's minion exits with codes of its own, which core draws as it queues the build ([Codes per build](#codes-per-build)) and the request carries (`error_codes`), unless the operator turns that off. Needs an error code that is not `fixed`. |
+| `failover` | Optional, `false` by default (refused on a pure-bundle schema, *draft*). The minions honor a build's [failover settings](../channel-core-connections/#failover): they move between their connections on their own as those say. Without it the settings still reach the factory, which may ignore them; the build form says so. |
+| `max_tasks` | Optional, `false` by default (refused on a pure-bundle schema, *draft*). The minions' limit of tasks at once is the operators' to set: a build says how many (`max_tasks` in the request, under Commands in the build form), their `hello` says it, and core changes it live ([Max tasks](../minion-messages/tasks-and-results/#max-tasks)). Without it a build has no limit to set, and a minion runs as many as its factory made it (one at a time, say), which its `hello` may report but nothing changes. |
+| `compression` | Optional (refused on a pure-bundle schema, *draft*). The algorithms the minions inflate: `["deflate"]`, the one the protocol has. A build packs its messages with it unless the operator turns that off (`compression` in the request, Compress messages in the build form): core packs the items it sends the minion where that pays, and the minion may pack its own ([Compression](../minion-messages/wire-format/#compression)). Without it core packs nothing for its minions. |
+| `persisted_sessions` | Optional, `false` by default (refused on a pure-bundle schema, *draft*). The minions can claim a persisted session: built with a `session_id`, they claim it in their `hello` (see [Persisted sessions](../minion-messages/sessions/#persisted-sessions)). Operators can build such a minion from a session only for a factory that says so. |
+| `minion_config` | Optional, `false` by default (refused on a pure-bundle schema, *draft*). The factory wants each minion build's settings numbered, as a minion reads them: core sends a [minion config](#the-minion-config) with each minion build request (`minion_config`), numbered CBOR for the factory to use as it decides. Every minion schema numbers its channels, fields and connection parameters, so core can make one for any minion build. |
 
 A target:
 
 | Field | Meaning |
 |---|---|
 | `id` | Identifier, unique in the schema, `^[a-z][a-z0-9_-]{0,62}$`. |
+| `kind` *(draft)* | Optional: `"minion"` (the default when omitted) or `"bundle"` ([Bundles and artifact inputs](#bundles-and-artifact-inputs)). A `"bundle"` target wraps or transforms existing build artifacts and produces no minion of its own: it takes no channels, connections, keys, commands or `num` on its fields. |
 | `label`, `description` | Shown in the UI. |
 | `format` | What the artifact is: `exe`, `dll`, `elf`, `so`, `macho`, `dylib`, `bin` (raw shellcode), `ps1`, `php`, `js`, `zip`, or another slug of the same form ([canonical names](#artifact-descriptor-and-metadata)). Checked by form only, so a new format needs no protocol release; shown and filtered on, and the factory names the file. |
-| `platforms[]` | Where the artifact runs, as `os/arch` with Go's names (`windows/amd64`, `linux/arm64`, `darwin/arm64`). `any` stands for either half: `any/any` for a script. Checked by form only, so a new platform needs no protocol release. |
-| `traits[]` *(draft)* | Optional. Capability and ABI traits guaranteed on every artifact of this target (`pic`, `export`, `service`, `browser`, …: [Artifact descriptor and metadata](#artifact-descriptor-and-metadata)). |
-| `optional_traits[]` *(draft)* | Optional. Traits an artifact of this target may add at build time in [`factory.build.result`](#factorybuildresult) (`signed`, `debug`, `gui`, `console`, …), disjoint from `traits[]`. |
-| `fields[]` | Parameters of this target only, added to the shared ones; one may be for some of its platforms alone ([Fields for some platforms](#fields-for-some-platforms)). |
-| `metadata[]` *(draft)* | Optional. Output metadata fields of this target's artifacts only, added to the schema's `metadata[]` ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata)); one may be for some of its platforms alone (`platforms`). Carry no `num`. |
-| `channels[]` | Optional. Narrows the factory's `channels` for this target, to channel kinds, `versions` and connection `kinds` (names only) the factory lists. The connection parameters stay the factory's. |
-| `opens[]` | Optional. Narrows what this target's tunnel commands open (their `opens[]`), for a platform that has less: a Linux build has no named pipes. Empty: all of them. |
-| `crypto`, `envelope` | Optional. Replace the schema's for this target's builds ([Codecs](../minion-messages/codecs/)): one factory may build a minion in a compiled language and one in a script. A target whose codec is not core's CBOR with core's suite connects through no [agentless](../agentless-channels/) kind: core refuses such a build. |
+| `platforms[]` | Where the artifact runs, as `os/arch` with Go's names (`windows/amd64`, `linux/arm64`, `darwin/arm64`). `any` stands for either half: `any/any` for a script or an archive. Checked by form only, so a new platform needs no protocol release. |
+| `platform_from` *(draft)* | Optional. The `key` of a `required: true`, `multiple: false` entry in `inputs[]` whose artifact's `platform` determines this build's `platform` ([Output platform derivation](#output-platform-derivation)). |
+| `traits[]` | Optional. Capability and ABI traits guaranteed on every artifact of this target (`pic`, `export`, `service`, `browser`, …: [Artifact descriptor and metadata](#artifact-descriptor-and-metadata)). |
+| `optional_traits[]` | Optional. Traits an artifact of this target may add at build time in [`factory.build.result`](#factorybuildresult) (`signed`, `debug`, `gui`, `console`, …), disjoint from `traits[]`. |
+| `inputs[]` *(draft)* | Artifact input slots this target consumes ([Bundles and artifact inputs](#bundles-and-artifact-inputs)): 1 to 16 required on a `"bundle"` target, optional (0 to 16) on a `"minion"` target (e.g. a stager embedding another build). |
+| `fields[]` | Parameters of this target only (added to `BuildSchema.fields` on `minion` targets, or on `bundle` targets of a pure-bundle schema); one may be for some of its platforms alone ([Fields for some platforms](#fields-for-some-platforms)). Carry `num` on `minion` targets; omit `num` on `bundle` targets *(draft)*. |
+| `metadata[]` | Optional. Output metadata fields of this target's artifacts only, added to the schema's `metadata[]` ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata)); one may be for some of its platforms alone (`platforms`). Carry no `num`. |
+| `channels[]` | Optional (`minion` targets only; refused on `bundle` targets, *draft*). Narrows the factory's `channels` for this target, to channel kinds, `versions` and connection `kinds` (names only) the factory lists. The connection parameters stay the factory's. |
+| `opens[]` | Optional (`minion` targets only; refused on `bundle` targets, *draft*). Narrows what this target's tunnel commands open (their `opens[]`), for a platform that has less: a Linux build has no named pipes. Empty: all of them. |
+| `crypto`, `envelope` | Optional (`minion` targets only; refused on `bundle` targets, *draft*). Replace the schema's for this target's builds ([Codecs](../minion-messages/codecs/)): one factory may build a minion in a compiled language and one in a script. A target whose codec is not core's CBOR with core's suite connects through no [agentless](../agentless-channels/) kind: core refuses such a build. |
 
 - Core validates the schema at registration (structure, limits, defaults
   against their own specs) and refuses a registration whose schema is invalid
   (`validation_failed`). Only factories may declare `build`; a registration
   without it clears the stored one. factory-core runs the same check before it
   starts, and does not start with an invalid schema.
-- Field keys are unique across the shared fields and each target's own fields.
-- Every build field (a `file` one too) and every connection parameter has a
-  `num`, its key in a [minion config](#the-minion-config), 1 to 65535, and
-  every `channels` entry its own, unique in the schema: core refuses a schema
-  missing one, whether the factory's minions read numbers yet or not. A
-  number names one key across the shared fields and every target's own, and
-  across a channel's kinds' parameters, and a key numbered in two places has
-  the same number in both. Like a command's `op`, a number once given stays
-  its field's.
+- Field keys are unique across a target's effective fields (`BuildSchema.fields`
+  plus `target.fields` where shared fields apply, or `target.fields` alone on a
+  `bundle` target of a mixed schema, *draft*).
+- Every `minion` target build field (`file` ones included) and every connection
+  parameter has a `num`, its key in a [minion config](#the-minion-config), 1 to
+  65535, and every `channels` entry its own, unique in the schema: core refuses
+  a minion schema missing one, whether the factory's minions read numbers yet or
+  not. A number names one key across the shared fields and every `minion`
+  target's own, and across a channel's kinds' parameters, and a key numbered in
+  two places has the same number in both. Like a command's `op`, a number once
+  given stays its field's. *(Draft)* On a `bundle` target's `fields` (and on
+  `BuildSchema.fields` of a pure-bundle schema), `num` is omitted and refused.
 - Target and command ids are unique; a target's `format` takes the same form
   as an id. Platforms are `os/arch` in lowercase letters and digits, each half
   up to 31 characters, unique in their target.
@@ -207,7 +217,9 @@ A target:
 - Suites and envelopes are slugs (`^[a-z0-9][a-z0-9._-]{0,62}$`): one without a
   dot core implements, one with a dot the factory's own, its `module_name`
   first (another module's is refused).
-- A command's `targets` name only targets of the schema, once each.
+- A command's `targets` name only `minion` targets of the schema, once each
+  *(draft: naming a `bundle` target is refused, and an empty `targets` list
+  means every `minion` target)*.
 - Labels are up to 120 characters and descriptions up to 1,000, as in a
   management manifest.
 - The build schema belongs to the **factory kind** (`module_name`), and each
@@ -222,12 +234,14 @@ A target:
   the schema of the instance that took it
   ([Build records](#build-records-and-minions)).
 
-Limits: 32 targets, 64 fields per target (shared ones included), 64 metadata
-fields per target *(draft, shared ones included)*, 32 traits per target *(draft,
-`traits` and `optional_traits` together)*, 1 to 16 platforms per target, 1 to
-16 channel kinds with 1 to 16 versions each, 32 connection parameters per
-connection kind (`channels[].kinds[].fields`), 256 commands, 256 factory
-commands, 32 params per command or factory command.
+Limits: 32 targets, 64 fields per target (shared ones included where they apply), 64 metadata
+fields per target (shared ones included), 32 traits per target
+(`traits` and `optional_traits` together), 16 input slots per target *(draft, up
+to 32 items in a `multiple` slot and 32 distinct input builds per build)*, 1 to
+16 platforms per target, 1 to 16 channel kinds with 1 to 16 versions each (0 on
+a pure-bundle schema, *draft*), 32 connection parameters per connection kind
+(`channels[].kinds[].fields`), 256 commands, 256 factory commands, 32 params
+per command or factory command.
 
 ### Connection parameters
 
@@ -416,7 +430,7 @@ does when they build it: a minion built for one job carries nothing more.
 | `id` | Identifier, unique in the schema, `^[a-z][a-z0-9_-]{0,62}$`, and not `help`, `connect`, `disconnect` or `max_tasks`. Builds, core and operators name the command by it. |
 | `op` | The command's number, unique in the schema, 1 to 65 535: what a [task](../minion-messages/tasks-and-results/#tasks) names it by on the wire. Optional (`0`) on a `composite` command with no op of its own ([Task Outsourcing](../task-outsourcing/)). |
 | `label`, `description` | Shown in the UI. |
-| `targets[]` | Optional. Narrows the command to these targets; empty means every target. |
+| `targets[]` | Optional. Narrows the command to these `minion` targets; empty means every `minion` target *(draft: `bundle` targets refused)*. |
 | `platforms[]` | Optional. Narrows the command to builds for these platforms (`os/arch`, either half `any`), as a build field's `platforms` ([Commands for some platforms](#commands-for-some-platforms)); empty means every platform of its targets. |
 | `default` | Picked in a new build until the operator unpicks it, and what a build that names no commands gets. |
 | `required` | In every build of its targets: the minion cannot run without it (`sleep`, `exit`), so the operator cannot leave it out. |
@@ -617,10 +631,6 @@ own but for the fixed 1 and 2:
 
 ### Artifact descriptor and metadata
 
-:::caution[Draft]
-An agreed design, not built yet.
-:::
-
 Every build artifact carries a **self-describing descriptor** — its `format`,
 `platform` and `traits` — and optional typed **`metadata`** values produced by
 the factory when it compiled or rendered the artifact (for example exported DLL
@@ -758,6 +768,180 @@ metadata keys and types so independent factories never diverge on field names:
 
 "Reserves `<key>` (`<type>`)" means declaring `<key>` is optional, but if the
 target's effective metadata declares `<key>`, it must have that `FieldType`.
+
+### Bundles and artifact inputs
+
+:::caution[Draft]
+An agreed design, not built yet.
+:::
+
+A **bundle target** (`kind: "bundle"`) packages or transforms one or more
+existing Logos build artifacts into a new artifact — for example packing builds
+into a `.zip` or `.iso` archive, wrapping a `js` minion build into a browser
+extension (`.crx` / `.xpi` / unpacked `.zip`), or compiling an `.exe` / `.dll`
+loader around a `bin` artifact with the `pic` trait. Bundles live inside
+ordinary `factory` modules: a factory may declare only `minion` targets, only
+`bundle` targets (a pure bundler factory), or both side by side.
+
+Because a bundle wraps an artifact whose inner minion already carries its own
+`build_id`, payload crypto keys, commands and connections, a bundle build
+creates **no minion of its own**:
+
+- **Pure-bundle factories.** When every target in `BuildSchema.targets` has
+  `kind: "bundle"`, `channels` is omitted (and refused if non-empty), as are
+  `crypto`, `envelope`, `codec`, `commands`, `factory_commands`, `error_codes`,
+  `error_codes_per_build`, `failover`, `max_tasks`, `compression`,
+  `persisted_sessions` and `minion_config`. Shared `BuildSchema.fields` apply to
+  every `bundle` target and carry no `num`.
+- **Mixed factories.** When a factory declares both `minion` and `bundle`
+  targets, `BuildSchema.fields` (which carry `num` for `minion_config`) and
+  `BuildSchema.commands` apply to `minion` targets alone: minion runtime fields
+  (`sleep`, `kill_date`, `guardrails`) never leak onto a `bundle` target's form,
+  and naming a `bundle` target in `BuildCommand.targets` is refused. A `bundle`
+  target declares its own parameters in `target.fields` (without `num`) and
+  refuses target-level `channels`, `opens`, `crypto` and `envelope`.
+- **Sessions open under the inner minion build.** Executing a bundled artifact
+  ultimately runs the inner minion, which stages or checks in under its own
+  `build_id` and keys; core attributes the resulting session to that inner
+  minion build. Because a bundle build holds no keys in core, `minionsync` never
+  opens a session under a bundle's `build_id`.
+
+#### Declaring `inputs` and `accepts`
+
+A `bundle` target declares 1 to 16 artifact input slots in `target.inputs`
+(`protocol.MaxBuildInputs`; a `minion` target may also declare 0 to 16 `inputs`
+when a stager or dropper minion embeds another build artifact):
+
+```json
+{
+  "targets": [
+    {
+      "id": "pic-to-exe",
+      "kind": "bundle",
+      "label": "PIC to Windows executable",
+      "format": "exe",
+      "platforms": ["windows/amd64", "windows/386"],
+      "platform_from": "payload",
+      "optional_traits": ["signed", "gui", "console"],
+      "inputs": [
+        {
+          "key": "payload",
+          "label": "Shellcode payload",
+          "required": true,
+          "accepts": {
+            "formats": ["bin"],
+            "platforms": ["windows/amd64", "windows/386"],
+            "traits": ["pic"]
+          }
+        }
+      ],
+      "fields": [
+        {
+          "key": "subsystem", "type": "enum", "label": "Subsystem", "default": "gui",
+          "options": [{ "value": "gui", "label": "Windows GUI" }, { "value": "console", "label": "Console" }]
+        }
+      ]
+    },
+    {
+      "id": "browser-extension",
+      "kind": "bundle",
+      "label": "Browser extension (MV3)",
+      "format": "zip",
+      "platforms": ["any/any"],
+      "inputs": [
+        {
+          "key": "background",
+          "label": "Background script build",
+          "required": true,
+          "accepts": {
+            "formats": ["js"],
+            "traits": ["browser"]
+          }
+        }
+      ],
+      "fields": [
+        { "key": "extension_name", "type": "string", "label": "Extension name", "required": true, "max_length": 64 },
+        { "key": "version", "type": "string", "label": "Extension version", "default": "1.0.0", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }
+      ]
+    },
+    {
+      "id": "zip-archive",
+      "kind": "bundle",
+      "label": "ZIP archive",
+      "format": "zip",
+      "platforms": ["any/any"],
+      "inputs": [
+        {
+          "key": "items",
+          "label": "Artifacts to pack",
+          "required": true,
+          "multiple": true,
+          "max_items": 16
+        }
+      ],
+      "fields": [
+        { "key": "password", "type": "secret", "label": "Archive password", "max_length": 128 }
+      ]
+    }
+  ]
+}
+```
+
+Each entry in `inputs[]`:
+
+| Field | Meaning |
+|---|---|
+| `key` | Identifier, `^[a-z][a-z0-9_]{0,62}$`, unique within `target.inputs` (separate namespace from `fields` and `metadata`). |
+| `label`, `description` | Shown in the UI (up to 120 and 1,000 characters). |
+| `required` | Optional, `false` by default. When `true`, a build of the target must supply a build for this slot (at least one when `multiple` is `true`). Every build of a `bundle` target must supply at least one input build in all, even when every slot is optional. |
+| `multiple` | Optional, `false` by default. `false`: the slot takes one build id; `true`: an ordered list of distinct build ids (at least one when supplied). |
+| `max_items` | Optional, with `multiple: true` alone (refused when `multiple` is `false`): 1 to 32 (`protocol.MaxBuildInputItems`, 16 by default). Across all slots, one build references at most 32 distinct source builds (`protocol.MaxBuildTotalInputs`). |
+| `accepts` | Optional. Predicate filtering which succeeded builds of the operation qualify for this slot; omitted (or all fields empty) accepts any succeeded build with intact artifact bytes. |
+
+`accepts` matches against the candidate build's self-describing artifact
+([Artifact descriptor and metadata](#artifact-descriptor-and-metadata)):
+
+| Field | Rule when non-empty |
+|---|---|
+| `formats[]` | **OR** match (1 to 32 format slugs, unique): `artifact.format` must be one of `formats`. |
+| `platforms[]` | **OR** match (1 to 16 `os/arch` patterns, unique, either half `any`): `artifact.platform` must match at least one pattern (`windows/any` matches `windows/amd64` and `windows/386`; an `any` in `artifact.platform` itself is matched by `any` alone, as in [Fields for some platforms](#fields-for-some-platforms)). |
+| `traits[]` | **AND** match (1 to 32 trait slugs, unique): `artifact.traits` must contain **every** listed trait. |
+| `exclude_traits[]` | **NONE** match (1 to 32 trait slugs, unique, disjoint from `traits[]`): `artifact.traits` must contain **none** of these (for example `exclude_traits: ["signed"]` on a code-signing bundler). |
+| `metadata[]` | **AND** match (1 to 32 metadata keys `^[a-z][a-z0-9_]{0,62}$`, unique): `artifact.metadata` must carry a present value for **every** listed key (for example `["exports"]` when a loader requires exported symbol names). |
+
+#### Output platform derivation
+
+A bundle's output `platform` works in one of two ways:
+
+- **Explicit (`platform_from` omitted):** the target lists its output
+  `platforms` (`["any/any"]` for a `.zip` archive or browser extension, or a
+  list of architectures when the bundler cross-builds a wrapper independent of
+  its inputs), and the build's `platform` is chosen from `target.platforms` as
+  usual (auto-selected when `target.platforms` has one entry).
+- **Derived from an input (`platform_from: "<key>"`):** names a `required: true`,
+  `multiple: false` slot in `target.inputs` (refused otherwise, and every
+  concrete platform that slot's `accepts.platforms` allows — when set — must be
+  covered by `target.platforms`). The build's `platform` **must equal** that
+  input artifact's `platform` and be one of `target.platforms`. Callers of
+  `createBuild` (and MCP) may omit `platform` when `platform_from` is set — core
+  fills it from the chosen input build (and rejects a mismatched `platform` if
+  one was passed); the build form locks `platform` to the picked input.
+
+#### Chaining bundles
+
+Every bundle produces an ordinary `Build` record whose `artifact` carries its
+own `format`, `platform`, `traits` and `metadata`. Because `accepts` inspects
+only the artifact descriptor and `metadata` (never whether the upstream build's
+`kind` was `minion` or `bundle`), bundles chain arbitrarily without special
+cases — for example:
+
+`bob` (`shellcode`: `format: "bin"`, `windows/amd64`, `traits: ["pic"]`)
+→ `loader` (`pic-to-exe`: `format: "exe"`, `windows/amd64`, `traits: ["gui"]`)
+→ `signer` (`authenticode`: `format: "exe"`, `windows/amd64`, `traits: ["gui", "signed"]`)
+→ `archiver` (`zip-archive`: `format: "zip"`, `any/any`).
+
+Each step receives only its direct inputs in `factory.build` (never transitive
+ancestors' keys or requests) and emits its own output descriptor and `metadata`.
 
 ## Build files
 
@@ -925,27 +1109,37 @@ latest schema:
 
 - the build has a `description`: what it is for, 1 to 500 characters, the
   operators' note (core keeps it, see [Build records](#build-records-and-minions));
-- the target exists, and the platform is one of its `platforms`;
+- the target exists, and the platform (derived from the named input when
+  `platform_from` is declared and `platform` was omitted, *draft*) is one of its
+  `platforms` (and equals that input's `platform` when `platform_from` is set);
+- *(draft)* for every declared slot in `target.inputs`, required slots (and, on
+  a `bundle` target, at least one input in all) are supplied, undeclared input
+  keys are refused, `multiple` and `max_items` bounds hold (no duplicate build
+  id within one slot, at most 32 distinct input builds in all), and every named
+  source build belongs to the same operation, is `SUCCEEDED`, still holds its
+  artifact bytes (`!artifact.deleted`), and matches the slot's `accepts`
+  (`formats`, `platforms`, `traits`, `exclude_traits`, `metadata`);
 - the values follow the field rules (type, bounds, pattern, required, and **no
-  undeclared keys**) for the shared fields plus the target's own, those of
-  the build's platform: a value for a field of other platforms is refused
+  undeclared keys**) for the target's effective fields on the build's platform:
+  a value for a field of other platforms is refused
   ([Fields for some platforms](#fields-for-some-platforms));
-- each command picked is one of the target's, on the build's platform
-  ([Commands for some platforms](#commands-for-some-platforms)), picked
-  once; core adds the required ones of the target and platform (see
-  [Commands](#commands) for a build that leaves `commands` out);
-- at least one connection is given (there is no upper limit), each through a
-  channel kind the target supports, whose current connection schema `version`
-  is one the factory lists, with a `name`, when it has one, that is a slug no
-  other connection is called (see [Connections](#connections));
-- each connection's kind is one the target and the channel both support, its
-  settings follow that kind's fields in the connection schema, and its values
-  the connection parameters the factory declares for that channel kind and
-  connection kind, by the same rules;
-- when `persistedSession` (an open or reserved session of the operation) or
-  `newPersistedSession` (a new session id reserved with the build, removed if
-  the build is deleted unclaimed) is given — never both — the schema declares
-  `persisted_sessions`;
+- on a `minion` target *(draft: refused on a `bundle` target)*:
+  - each command picked is one of the target's, on the build's platform
+    ([Commands for some platforms](#commands-for-some-platforms)), picked
+    once; core adds the required ones of the target and platform (see
+    [Commands](#commands) for a build that leaves `commands` out);
+  - at least one connection is given (there is no upper limit), each through a
+    channel kind the target supports, whose current connection schema `version`
+    is one the factory lists, with a `name`, when it has one, that is a slug no
+    other connection is called (see [Connections](#connections));
+  - each connection's kind is one the target and the channel both support, its
+    settings follow that kind's fields in the connection schema, and its values
+    the connection parameters the factory declares for that channel kind and
+    connection kind, by the same rules;
+  - when `persistedSession` (an open or reserved session of the operation) or
+    `newPersistedSession` (a new session id reserved with the build, removed if
+    the build is deleted unclaimed) is given — never both — the schema declares
+    `persisted_sessions`;
 - a live instance of the kind declares that latest `version`, and one of
   them can build it by its own schema: the request passes that
   instance's check too (an older release lacks a command the build has).
@@ -1065,24 +1259,62 @@ Request `payload`:
 
 | Field | Meaning |
 |---|---|
-| `build_id` | UUIDv4, the identity of the build and of the minion it makes: every build operation names the build by it, and the minion sends it on the [data plane](../channel-core-sync/), where the channel passes it to core as `Logos-Build-Id`. A repeated `build_id` is the same build. |
+| `build_id` | UUIDv4, the identity of the build (and, for a `minion` target, of the minion it makes: the minion sends it on the [data plane](../channel-core-sync/), where the channel passes it to core as `Logos-Build-Id`). Every build operation names the build by it; a repeated `build_id` is the same build. |
 | `target`, `platform`, `schema_version` | What to build, against which version of the factory's schema. |
-| `values` | Every field of the target that has a value or a default. A `file` field holds the file's id. |
-| `commands` | The ids of the [commands](#commands) the minion is built with: those picked, the required ones of its target and platform among them, in the schema's order. The minion has these and no others. |
+| `values` | Every effective field of the target that has a value or a default. A `file` field holds the file's id. |
+| `inputs` *(draft)* | Present when the build supplies [artifact inputs](#bundles-and-artifact-inputs): map of input slot `key` to an ordered array of source `build_id` strings (length 1 when `multiple` is `false`, 1 to `max_items` when `multiple` is `true`). |
+| `input_artifacts` *(draft)* | Present with `inputs`: every source build named in `inputs`, keyed by its `build_id` once even when named in more than one slot. Each entry holds `build_id`, `factory` (`module_name`), `target`, `filename`, `size`, `sha256`, optional `media_type`, `format`, `platform`, optional `traits`, optional `metadata` (`secret` values included, for the build only), and `url`, a signed link on core (`/api/factory/builds/:build/inputs/:source_build?expires=…&sig=…`, valid until a minute past `deadline`) from which the factory streams the source artifact and verifies its `size` and `sha256`. |
+| `commands` | `minion` targets only *(omitted on `bundle` targets, draft)*. The ids of the [commands](#commands) the minion is built with: those picked, the required ones of its target and platform among them, in the schema's order. The minion has these and no others. |
 | `files` | The files the values name (connection parameter values included), by id, as in [Build files](#build-files). |
-| `credentials` | The [credentials](../credentials/#what-a-module-gets) the values, the connections' `values` and their endpoints' `params` name, by id: each its `id`, `name`, `type` and the fields of its type that hold a value. Secret, as the values: for the build only. |
-| `connections` | The [connections](#connections), in the order the minion tries them: each one's settings as an endpoint [export](../minion-connection/#the-export) under `endpoint` (its `name`, channel kind, schema version, connection `kind`, and `params` with defaults filled in), its [connection parameter](#connection-parameters) `values`, defaults filled in, its own `failover` settings when it has any, and `max_message` when the connection kind caps it. |
-| `failover` | The build's [failover policy](../channel-core-connections/#failover), defaults filled in: `enabled`, `fail_after`, `fail_for`, `wrap`, `cycle_pause`, `failback_after`. Sent whatever the factory declares; one that does not declare `failover` may ignore it. |
-| `crypto` | Present when the target's builds have a suite: its `suite` and the minion's key `material`, fresh for every build. For `aes-256-cbc-hmac-sha256`: `enc_key`, the AES-256 key, and `mac_key`, the HMAC-SHA256 key, 32 random bytes each in base64. For a suite of the factory's own: the material the factory made for the build over its [factory link](../minion-messages/codecs/#the-factory-link), base64 (the build waits in the queue until it has it). The factory puts them in the artifact and keeps them nowhere else. |
-| `envelope` | Present when the target's envelope is not `cbor`: `json`, or the factory's own. |
-| `max_tasks` | Present for a factory that declares `max_tasks`: how many tasks the minion runs at once as it starts, 0 (none until a session sets more) to 64; 5 unless the operator set another. The factory builds it in. |
-| `compression` | Present for a factory that declares `compression`, unless the operator turned it off: the algorithm the minion packs and inflates (`"deflate"`). The factory builds it in. |
-| `error_codes` | Present for a factory that declares `error_codes_per_build`, unless the operator turned that off: the build's exit codes, one `{ "code", "exit_code" }` for every declared code that is not fixed ([Codes per build](#codes-per-build)). The factory builds them into the minion; protocol's `BuildRequest.ExitCode` reads one. |
-| `minion_config` | Present for a factory that declares `minion_config`, and only then: the [minion config](#the-minion-config), this request's settings numbered, base64. What of it goes into the minion is the factory's to decide. |
-| `session_id` | Present for a build with a persisted session (only to a factory that declares `persisted_sessions`): the session the minion claims in its `hello`, a lowercase UUID; an existing session, or one core reserved with the build. The factory builds it in. |
+| `credentials` | The [credentials](../credentials/#what-a-module-gets) the values (and, on `minion` targets, the connections' `values` and their endpoints' `params`) name, by id: each its `id`, `name`, `type` and the fields of its type that hold a value. Secret, as the values: for the build only. |
+| `connections` | `minion` targets only *(omitted on `bundle` targets, draft)*. The [connections](#connections), in the order the minion tries them: each one's settings as an endpoint [export](../minion-connection/#the-export) under `endpoint` (its `name`, channel kind, schema version, connection `kind`, and `params` with defaults filled in), its [connection parameter](#connection-parameters) `values`, defaults filled in, its own `failover` settings when it has any, and `max_message` when the connection kind caps it. |
+| `failover` | `minion` targets only *(omitted on `bundle` targets, draft)*. The build's [failover policy](../channel-core-connections/#failover), defaults filled in: `enabled`, `fail_after`, `fail_for`, `wrap`, `cycle_pause`, `failback_after`. Sent whatever the factory declares; one that does not declare `failover` may ignore it. |
+| `crypto` | `minion` targets only, when the target's builds have a suite *(omitted on `bundle` targets, draft)*: its `suite` and the minion's key `material`, fresh for every build. For `aes-256-cbc-hmac-sha256`: `enc_key`, the AES-256 key, and `mac_key`, the HMAC-SHA256 key, 32 random bytes each in base64. For a suite of the factory's own: the material the factory made for the build over its [factory link](../minion-messages/codecs/#the-factory-link), base64 (the build waits in the queue until it has it). The factory puts them in the artifact and keeps them nowhere else. |
+| `envelope` | `minion` targets only, when the target's envelope is not `cbor`: `json`, or the factory's own. |
+| `max_tasks` | `minion` targets only, for a factory that declares `max_tasks`: how many tasks the minion runs at once as it starts, 0 (none until a session sets more) to 64; 5 unless the operator set another. The factory builds it in. |
+| `compression` | `minion` targets only, for a factory that declares `compression`, unless the operator turned it off: the algorithm the minion packs and inflates (`"deflate"`). The factory builds it in. |
+| `error_codes` | `minion` targets only, for a factory that declares `error_codes_per_build`, unless the operator turned that off: the build's exit codes, one `{ "code", "exit_code" }` for every declared code that is not fixed ([Codes per build](#codes-per-build)). The factory builds them into the minion; protocol's `BuildRequest.ExitCode` reads one. |
+| `minion_config` | `minion` targets only, for a factory that declares `minion_config`, and only then: the [minion config](#the-minion-config), this request's settings numbered, base64. What of it goes into the minion is the factory's to decide. |
+| `session_id` | `minion` targets only, for a build with a persisted session (only to a factory that declares `persisted_sessions`): the session the minion claims in its `hello`, a lowercase UUID; an existing session, or one core reserved with the build. The factory builds it in. |
 | `artifact` | Where to upload the artifact: `upload_url`, a link (as a file's [`url`](#build-files)) to `PUT` it to, with its length (`Content-Length`; none: 411), valid until a minute past the deadline, and `max_size`, the largest artifact the factory may upload (a core setting, default 256 MiB). factory-core refuses to upload a larger one (`artifact_too_large`); core refuses one over the build's limit before reading a byte (413), and holds the factory to it by its result too: see [`factory.build.result`](#factorybuildresult). A second upload replaces the first. |
 | `deadline` | When core stops waiting: the build timeout after the offer. |
 | `actor` | Who started the build, for the factory's own logs. |
+
+*(Draft)* For a `bundle` target (for example `pic-to-exe` wrapping a `bob`
+`shellcode` build), the request carries only the build's own values, files,
+credentials and inputs — no connections, commands, keys or minion config:
+
+```json
+{
+  "build_id": "9d4e2b9b-3c1d-4e55-8a1d-4c2b9e7f3d2a",
+  "target": "pic-to-exe",
+  "platform": "windows/amd64",
+  "schema_version": 1,
+  "values": { "subsystem": "gui" },
+  "inputs": {
+    "payload": ["3a7d1e20-9c4b-4f8a-b1e2-7c6d5e4f3a2b"]
+  },
+  "input_artifacts": {
+    "3a7d1e20-9c4b-4f8a-b1e2-7c6d5e4f3a2b": {
+      "build_id": "3a7d1e20-9c4b-4f8a-b1e2-7c6d5e4f3a2b",
+      "factory": "bob",
+      "target": "shellcode",
+      "filename": "minion-3a7d1e20.bin",
+      "size": 98304,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "media_type": "application/octet-stream",
+      "format": "bin",
+      "platform": "windows/amd64",
+      "traits": ["pic"],
+      "metadata": { "entry_offset": 0 },
+      "url": "/api/factory/builds/9d4e2b9b-…/inputs/3a7d1e20-…?expires=1793025060&sig=…"
+    }
+  },
+  "artifact": { "upload_url": "/api/factory/builds/9d4e2b9b-…/artifact?expires=1793025060&sig=…", "max_size": 268435456 },
+  "deadline": "2026-10-26T14:30:00Z",
+  "actor": { "type": "user", "id": "f140266c-…", "name": "admin" }
+}
+```
 
 The factory validates the request again, as a module validates configuration,
 since only it knows its build-time constraints. It replies at once, before
@@ -1217,7 +1449,7 @@ and when it failed:
 ```
 
 - The artifact is uploaded to `artifact.upload_url` before the result is sent.
-- *(Draft)* `artifact` may also carry `format`, `platform`, `traits` and
+- `artifact` may also carry `format`, `platform`, `traits` and
   `metadata` ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata),
   `metadata` up to 64 KiB), checked against the build's target and platform.
 - What the minion can do is no part of the result: it is the request's
@@ -1311,18 +1543,22 @@ yet. Check artifact runs from the result to the end of the check.
 Core keeps a **build record** for every build: who started it, when and what
 for (its description), the factory kind, instance and version,
 `schema_version` and the schema that instance declared (kept once, however
-many builds name it), target, platform, values (`file` values as build file ids),
-its commands, the connection settings as copied with the operators'
-descriptions of them, the factory's plan and step reports, the state, who
-cancelled it, and the result: artifact, warnings and log, or the error. It
-also keeps the minion's payload crypto suite and keys: sent to the factory
-building it, and shown to operators under `crypto` in the build's JSON. A new
-build pasted from that JSON ignores them and gets keys of its own.
+many builds name it), target, target `kind` (`minion` or `bundle`, *draft*),
+platform, values (`file` values as build file ids), any snapshotted
+[artifact `inputs`](#bundles-and-artifact-inputs) *(draft)*,
+its commands and connection settings as copied with the operators'
+descriptions of them (on `minion` builds), the factory's plan and step reports,
+the state, who cancelled it, and the result: artifact, warnings and log, or the
+error. On a `minion` build it also keeps the minion's payload crypto suite and
+keys: sent to the factory building it, and shown to operators under `crypto` in
+the build's JSON. A new build pasted from that JSON ignores them and gets keys
+of its own.
 
-A successful build creates the **minion**: identified by `build_id`, with its
+A successful `minion` build creates the **minion**: identified by `build_id`, with its
 factory kind, target, platform, who built it, and its build's commands as what
-it can do, and core holds its keys. A failed or
-cancelled build creates none, and its build id is never used again.
+it can do, and core holds its keys. A `bundle` build *(draft)*, or a failed or
+cancelled build, creates no minion (`minions` lists `minion` builds alone), and
+its build id is never used again.
 
 **A build keeps its instance's schema.** Its sessions follow it: their
 commands and each one's params, `help`, and the names of the factory's
@@ -1344,14 +1580,30 @@ a new build id and new keys: two artifacts never share
 an identity.
 
 An artifact is kept until an operator deletes it (the build record stays,
-keeping the artifact's `filename`, `size`, `sha256`, `media_type` and — *draft* —
-its `format`, `platform`, `traits` and `metadata`, with `deleted: true` in place
+keeping the artifact's `filename`, `size`, `sha256`, `media_type`, `format`,
+`platform`, `traits` and `metadata`, with `deleted: true` in place
 of the bytes) or the operation is deleted, which deletes its builds, artifacts,
-build files and minions, and cancels its unfinished builds. *(Draft)* Recording
+build files and minions, and cancels its unfinished builds. Recording
 a succeeded result also indexes the artifact's `filename`, `format`, `traits`
 and non-`secret` `metadata` values into the build's search text.
 
-An operator can also **turn off new sessions** on a build, whatever its state,
+*(Draft)* **Input lineage and deletion.** When a build with `inputs` is queued,
+core stores an immutable snapshot of each referenced source build alongside its
+slot `key` (`build_id`, `description`, `factory`, `target`, `filename`, `size`,
+`sha256`, `format`, `platform` and `traits`). Both directions of the chain are
+exposed on a build record: **Built from** (`inputs`, ordered by slot) and
+**Bundled into** (`bundledInto`, builds in the operation whose `inputs` name
+this build). Deleting an upstream build or its artifact bytes **never breaks or
+deletes downstream bundles** already built from it: each bundle owns its
+artifact in SeaweedFS, and its `inputs` snapshot keeps the upstream descriptor
+intact (`buildDeleted: true` once the upstream build record is gone, mirroring
+a session's `build_deleted` snapshot). **Build again** on a bundle pre-fills
+its `inputs` with the same source builds, flagging any whose record or artifact
+bytes were deleted so the operator picks a replacement.
+
+An operator can also **turn off new sessions** on a `minion` build *(refused on
+a `bundle` build, whose sessions belong to its inner `minion` build, draft)*,
+whatever its state,
 without deleting the build record, its artifact, or its logs. While turned off,
 core refuses new sessions from that build: `stage` and `hello` requests that
 would open a new session are unanswered as unopened, and bind targets without
@@ -1441,6 +1693,7 @@ factory's codes:
 | `artifact_mismatch` | The artifact the result reports is not in the store, differs in size or SHA-256, or could not be read to check it until an hour past the deadline. |
 | `minion_config` | The [minion config](#the-minion-config) the factory reads cannot be made as core offers the build: a channel of the build follows another connection schema version now, or its stored schema predates required numbers. |
 | `credentials` | A credential the build names was deleted or is no longer valid when core offers the build ([Credentials](../credentials/#what-core-checks)). |
+| `inputs` *(draft)* | An input build the build names was deleted, or its artifact bytes were deleted, while the build waited in the queue before an instance took it. |
 
 ## Settings
 
@@ -1482,11 +1735,18 @@ channel's in its connection rows, a command's `op` and its params' `num`s),
 for whoever writes a minion that reads them. The GraphQL types carry them too
 (`ModuleField.num`, `BuildChannel.num`, `BuildCommand.op`). Its
 [minion error codes](#minion-error-codes) are there as well, and on each of
-its builds' Overview (`BuildSchema.errorCodes`). *(Draft)* A succeeded build's
+its builds' Overview (`BuildSchema.errorCodes`). A succeeded build's
 Overview also shows the artifact's `format`, `platform`, `traits` and grouped
 `metadata` (`secret` values masked), rendered from `BuildArtifact.metadataFields`
 (resolved from the build's stored `schema_id`, so historical builds keep their
-types and labels even when the factory upgrades or stops).
+types and labels even when the factory upgrades or stops). *(Draft)* On any
+succeeded build with intact artifact bytes, **Bundle…** opens the build form
+filtered to targets across registered factories that have an `inputs` slot
+whose `accepts` matches the artifact, pre-filling that slot (and locking
+`platform` when `platform_from` names it); `bundle` builds omit the
+**Connections**, **Commands** and **Targets** tabs and `allowNewSessions` toggle,
+show **Built from** and **Bundled into** lineage links on **Overview**, and can
+be filtered in **Builds** by `kind` (`MINION` or `BUNDLE`), `format` and `traits`.
 
 The API is GraphQL: the queries `factoryKinds`, `buildFiles`, `builds` (paged,
 with the same search and filters), `build` (its `request` is the
@@ -1631,7 +1891,7 @@ downloads an artifact.
   So the factory declares them, and core shows them where an operator looks
   up a minion: nothing in core acts on a code yet. A code is a byte so that
   it means the same on every OS a target runs on.
-- **Self-describing artifacts, with `metadata` on `artifact` *(draft)*.**
+- **Self-describing artifacts, with `metadata` on `artifact`.**
   Putting `format`, `platform`, `traits` and `metadata` together on `artifact`
   rather than splitting `metadata` onto the build record guarantees by
   construction that output metadata exists if and only if an artifact was
@@ -1639,19 +1899,46 @@ downloads an artifact.
   `signer`), survives byte deletion (`deleted: true` keeps the artifact record
   while dropping the SeaweedFS object), and makes every artifact a portable,
   self-contained descriptor for task hooks and downstream tooling.
-- **Static and optional traits *(draft)*.** Separating `traits` (true of every
+- **Static and optional traits.** Separating `traits` (true of every
   build of the target) from `optional_traits` (decided per build from its
   values, such as `signed` or `debug`) lets schemas advertise upfront both what
   a target guarantees and what it can emit, while catching misspelled traits at
   build end rather than passing arbitrary unvalidated strings.
-- **Trait contracts on metadata, not a closed metadata schema *(draft)*.**
+- **Trait contracts on metadata, not a closed metadata schema.**
   Factories need freedom to report module-specific indicators (`mutex`,
   `pipe_name`, `imphash`, `invocation`) without a protocol release, while
   shared properties such as exported symbols (`export` → `exports`) or PIC
   offsets (`pic` → `entry_offset`) must use one key and type across factories.
   Binding standard keys to opt-in protocol traits, the way command `action`s
   bind standard params, gives both.
-- **`metadataFields` from the build's stored schema *(draft)*.** Resolving
+- **`metadataFields` from the build's stored schema.** Resolving
   `BuildArtifact.metadataFields` from the build's snapshotted `schema_id`
   rather than `factoryKinds` keeps `secret` masking, units, groups and formats
   intact for historical builds after a factory upgrades or deregisters.
+- **Explicit `kind: "bundle"` on targets, not a separate module type *(draft)*.**
+  Bundling needs the exact same async build pipeline, plan steps, live logs,
+  SeaweedFS artifact storage, RBAC and management section that factories already
+  have. Putting `kind: "minion" | "bundle"` per target lets a pure bundler
+  register with zero channels, keys or commands while also letting a minion
+  factory ship a companion loader or packer target without leaking minion fields
+  or commands onto it — and keeps "does it produce a minion?" orthogonal to
+  "does it consume build inputs?" (a stager `minion` target can still declare
+  `inputs`).
+- **First-class `target.inputs`, not a `build` `FieldSpec` type *(draft)*.**
+  `FieldSpec` is shared across module management, channels, commands and status
+  values, none of which take build artifacts. Declaring `inputs` with `accepts`
+  directly on `BuildTarget` keeps `FieldSpec` free of artifact-matching rules,
+  gives core and the UI direct knowledge of which targets can bundle a given
+  build (**Bundle…**) and which builds went into which slot (lineage), and
+  delivers full artifact descriptors and `metadata` in `input_artifacts` rather
+  than plain file bytes alone.
+- **`platform_from` rather than free platform selection on native wrappers *(draft)*.**
+  An archive outputs `any/any`, whereas a native PIC-to-EXE loader must output
+  the exact architecture of its PIC input. Declaring `platform_from: "payload"`
+  lets core derive and enforce the output platform automatically instead of
+  asking the operator to pick it twice and failing mid-build on a mismatch.
+- **Immutable input snapshots on the build record *(draft)*.** Copying each
+  input build's descriptor onto the bundle when queued lets operators delete or
+  prune intermediate build artifacts without orphaning downstream bundles'
+  provenance, following the same snapshot pattern open sessions use when their
+  build record is deleted.
