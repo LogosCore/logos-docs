@@ -896,7 +896,19 @@ Each entry in `inputs[]`:
 | `required` | Optional, `false` by default. When `true`, a build of the target must supply a build for this slot (at least one when `multiple` is `true`). Every build of a `bundle` target must supply at least one input build in all, even when every slot is optional. |
 | `multiple` | Optional, `false` by default. `false`: the slot takes one build id; `true`: an ordered list of distinct build ids (at least one when supplied). |
 | `max_items` | Optional, with `multiple: true` alone (refused when `multiple` is `false`): 1 to 32 (`protocol.MaxBuildInputItems`, 16 by default). Across all slots, one build references at most 32 distinct source builds (`protocol.MaxBuildTotalInputs`). |
-| `accepts` | Optional. Predicate filtering which succeeded builds of the operation qualify for this slot; omitted (or all fields empty) accepts any succeeded build with intact artifact bytes. |
+| `accepts` | Optional. Predicate filtering which succeeded builds of the operation qualify for this slot; omitted (or all fields empty) accepts any succeeded build with intact artifact bytes. Also shown in the UI when `allow_files` is `true` so operators know what kind of raw file the bundler expects. |
+| `allow_files` | Optional, `false` by default. When `true`, the slot also accepts user-provided build files (`BuildFile`) alongside or instead of Logos builds. |
+| `accept_files[]` | Optional, with `allow_files: true` alone: file extensions (`.bin`, `.zip`) and/or MIME types (`application/octet-stream`, `image/*`), validated by the same rules as `file` fields (`FieldSpec.Accept`). |
+| `max_file_size` | Optional, with `allow_files: true` alone: maximum bytes per uploaded file (0 uses core's upload limit). |
+| `file_metadata[]` | Optional, with `allow_files: true` alone: unnumbered `FieldSpec` definitions rendered as inline form inputs when an operator supplies a raw file instead of a build. Every key listed in `accepts.metadata` must be declared here with `required: true`. Core validates user-supplied values and delivers them in `BuildInputArtifact.metadata`. |
+
+#### User-provided file inputs
+
+When a slot declares `allow_files: true`, operators may supply either a succeeded Logos build (`"<build-uuid>"` or `{"build_id": "<build-uuid>"}`) or a build file (`{"file_id": "<file-uuid>", "platform": "windows/amd64", "metadata": {"entry_offset": 64}}`) in `createBuild` / MCP / JSON, or mix both in a `multiple: true` slot.
+
+- **Metadata:** core validates `metadata` against `file_metadata[]` (filling defaults) and passes the resolved map in `BuildInputArtifact.metadata`, so the factory reads `in.Metadata` identically for builds and raw files.
+- **Platform:** raw files carry no core-verified platform; responsibility for declaring the platform rests with the operator. When `platform_from` names the slot and a raw file is bound, the build's `platform` dropdown unlocks (filtered to `target.platforms` ∩ `accepts.platforms`) and core copies that platform onto `BuildInputArtifact.platform`. On any other slot with `accepts.platforms` set, the operator picks a per-file `platform` matching `accepts.platforms`; when `accepts.platforms` is empty, `platform` defaults to `"any/any"`.
+- **Wire & storage:** core appends referenced `file_id`s to `Build.FileIDs` (preventing premature deletion), records `source: "file"` and `file_id` on `Build.Inputs`, and delivers `BuildInputArtifact` with `source: "file"`, `file_id`, `filename`, `size`, `sha256`, `media_type`, `platform`, `metadata`, and a signed `/api/factory/builds/{build}/files/{file}` download URL. `factory.Job.Inputs` and `ReadInput` handle both sources transparently.
 
 `accepts` matches against the candidate build's self-describing artifact
 ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata)):
