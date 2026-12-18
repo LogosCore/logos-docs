@@ -59,6 +59,10 @@ mean more than one thing in Logos; their entries say which is which.
   [Minion Connection Schema](../contracts/minion-connection/).
 - **Minion config**: A build's settings as numbered CBOR, which core makes for a factory that
   asks for it. [Minion Build](../contracts/minion-build/#the-minion-config).
+- **Build recipe** *(draft)*: A saved, reusable DAG of minion build, input slot,
+  and bundle steps orchestrated by core, discarding intermediate bundle artifacts
+  and storing only root minion build records and one final `bundle` build record.
+  [Build Recipes](../contracts/build-recipes/).
 
 ## Connections
 

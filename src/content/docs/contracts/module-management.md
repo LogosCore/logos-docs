@@ -486,7 +486,6 @@ them. See [Managing a factory](../minion-build/#managing-a-factory).
 
 ## Known limits (prototype)
 
-- Secrets are stored unencrypted in core's database.
-- Numbers are stored as floating point, so integers above 2^53 lose precision.
+- Numbers follow JSON floating-point precision, so integers above 2^53 lose precision.
 - Actions are synchronous; there is no background job for long-running work.
 - RabbitMQ access is not yet restricted per module.

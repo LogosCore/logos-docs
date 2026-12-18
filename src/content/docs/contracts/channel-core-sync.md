@@ -66,9 +66,9 @@ In this order, so core reads no body for a request it will refuse:
    instance's secret, a
    channel that declared none (one that only [distributes
    files](../file-distribution/#declaring-it)) or another module type.
-   Registry unavailable → **503** (fails closed). Core caches a positive
-   answer for one heartbeat interval, and drops it at once when the instance
-   registers again, deregisters, is declared dead, blocked or deleted.
+   Registry unavailable → **503** (fails closed). When an instance
+   re-registers, deregisters, is declared dead, blocked or deleted, its gate
+   state updates immediately.
 3. **Size.** A `Content-Length` over the limit → **413** before the body is
    read; a body without one is cut off at the limit, also **413**. A body
    that does not read, or an empty one → **400**.
@@ -85,8 +85,7 @@ In this order, so core reads no body for a request it will refuse:
    minion sending again a request whose reply did not come, gets what was
    lost; one that comes while core still handles the first waits for it.
    Past that, within the 24 hours core remembers message ids, it is a
-   replay → **409**. With core's cache unavailable, every message is
-   handled.
+   replay → **409**.
 5. **Handling.** Core takes the message's items and makes its reply. A
    failure of core's own (its store) → **500**, and the message's id stays
    free: sent again, it is handled.
@@ -140,8 +139,8 @@ the status.
 - Core opens the minion's message and seals its reply ([payload
   crypto](../minion-messages/wire-format/)); the channel never does.
 - **The handling is core's own**: a channel that stops waiting (its request
-  timed out, its client went away) does not cut it short. It goes on for up
-  to 2 minutes, and the minion's message sent again gets its reply.
+  timed out, its client went away) does not cut it short, and the minion's
+  message sent again gets its reply.
 - A channel may send a request again when it does not know whether core
   got it: nothing in it runs twice, and within 10 minutes it gets the reply
   core gave (a reply of at most 64 KiB, waiting for it while core still

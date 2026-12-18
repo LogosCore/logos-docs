@@ -143,9 +143,8 @@ is never one of them. Which one core runs:
 ## How core keeps data
 
 A result part's `data` is CBOR, as everything in a
-[message](../minion-messages/wire-format/#message) is. Core keeps it **as CBOR**: the
-part's `data` bytes, stored beside the part, never converted to JSON or to
-Mongo's BSON. Byte strings stay bytes and integers stay exact.
+[message](../minion-messages/wire-format/#message) is. Core preserves the CBOR
+values faithfully — byte strings stay bytes and integers stay exact.
 
 The results on this page travel **numbered**, as every protocol map does:
 each one's keys have numbers (given under its shape below), and core turns
@@ -669,11 +668,9 @@ On the wire: `root` 1, `folders` 2, `entries` 3, `unread` 4, `skipped` 5,
 - **Every part says it whole**, `root` included, and core shows the latest
   (`DirWalk`, `ReadDirWalk` in the protocol package). A minion sends one as
   the walk goes (every few seconds, say) and one at its end.
-- **Core keeps only the newest**, by `seq`, on the task itself rather than
-  on each part: reading a walk's data is one row however many parts came,
-  and it takes the task's 4 MiB once (its size), so a long walk's progress
-  is never cut off. A part resent late does not take an older progress
-  back.
+- **Core keeps only the newest**, by `seq`: it counts against the task's
+  4 MiB budget once (its current size), so a long walk's progress is never cut
+  off. A part resent late does not take an older progress back.
 - **How it walks is the command's**: a minion that answers calls may go
   depth first, folders in name order, so where it stands fits a `resume`'s
   ctx (the last folder it listed), across as many calls as it takes; one on
@@ -992,8 +989,8 @@ On the wire: `root` 1, `keys` 2, `values` 3, `matches` 4, `unread` 5,
 `protocol.ReadRegWalk`).
 
 - **Every part says it whole**, `root` (and `sid` / `user`, under `HKCU`)
-  included, and **core keeps only the newest**, by `seq`, on the task itself,
-  just as [`dir_walk`](#dir_walk) does.
+  included, and **core keeps only the newest**, by `seq`, just as
+  [`dir_walk`](#dir_walk) does.
 - **Its view** shows `root` (with the target `user` / `sid` when under `HKCU`),
   the keys and values visited (and `matches` when present), `unread`,
   `skipped`, `current`, and **Open in Registry Browser** at `root` (in that
@@ -1241,21 +1238,16 @@ read and checked by `protocol.ReadScreenshot`.
   data that does not fit its result does.
 - **Not the file system's.** It has no path: the
   [file browser](../file-browser/) takes nothing from it.
-- **Marked as a screenshot.** At the first chunk, core sets the file's
-  `kind` to `screenshot` from the task's result (a download's is empty, a
-  [task file](#task-files)'s `task`), and when the done part comes it copies
-  `width`, `height` and `display` onto the file. An operation's screenshots
-  are then found by their files alone: GraphQL's
-  `minionFiles(operationId, kind, last, before)` gives an operation's files
+- **Marked as a screenshot.** Screenshots have `kind: "screenshot"` (a
+  download's is empty, a [task file](#task-files)'s `task`). GraphQL's
+  `minionFiles(operationId, kind, last, before)` lists an operation's files
   of one kind (`screenshot`, or `task` for the files operators uploaded),
-  every session's, newest first, a page at a time (50, at most 200), to
-  its members, from an index on the operation, the kind and the time. Each
-  says its task and session, and a screenshot's its `width`, `height`,
-  `display` and `thumb`.
-- **A thumbnail.** When core keeps a screenshot, it keeps a thumbnail beside
-  it in the bucket: a JPEG fitted into 400 × 400 px, tens of KB, removed
-  with the picture; a picture of over 40 million pixels, or 64 MiB, gets
-  none. `GET /api/v1/minion-files/{id}?thumb=1` gives it inline.
+  every session's, newest first, a page at a time (50, at most 200), for
+  any member of the operation. Each says its task and session, and a
+  screenshot's its `width`, `height`, `display` and `thumb`.
+- **A thumbnail.** Core provides a 400 × 400 px JPEG thumbnail for each
+  screenshot (pictures over 40 million pixels or 64 MiB get none).
+  `GET /api/v1/minion-files/{id}?thumb=1` serves it inline.
 
 How the picture moves, and where core keeps it and its thumbnail, is in
 [File Transfers](../minion-messages/file-transfers/#a-minion-sending-a-file).
@@ -1708,11 +1700,9 @@ A sequence can outgrow any task's data: a monitor runs for days. So core
 keeps its **events apart from the task's data**, as it keeps
 [listings](../minion-messages/tasks-and-results/#listings) apart:
 
-- **Each event a record**: its task, its place in the sequence, its type,
-  its time and the time core took it, and its cells (CBOR, as data is kept).
-  A part's data is kept without its events (its `title`, `types`,
-  `dropped` and `x`), and counts toward the task's 4 MiB, as any data does.
-  The events do not.
+- **Events do not count toward the task's 4 MiB data limit**: the sequence's
+  metadata (`title`, `types`, `dropped` and `x`) counts toward the task's
+  4 MiB as any data does, while the events themselves are bounded separately.
 - **A task keeps 1,000,000 events** by default (core's
   `MINION_TASK_EVENTS_MAX`, 1 to 100,000,000). Past it, core drops the
   oldest, by their place in the sequence, and counts them: a monitor's latest events
@@ -2309,14 +2299,10 @@ before stay valid. A change that cannot be made that way is a new name
   resend it forever, or drop it and leave a hole in the listing. Keeping it
   and flagging the task keeps what came, shows it as JSON, and tells the
   operator, and through them the factory's author, what is wrong.
-- **Why data stays CBOR.** Converting it on arrival (to JSON, as today, or to
-  BSON) loses what CBOR has and they do not: byte strings, integers beyond
-  2^53 or beyond int64. It also would not save work: Mongo keeps BSON
-  and the web app reads JSON, so a view converts either way, and decoding
-  CBOR is one step where reading back BSON as JSON is two. Kept as it came,
-  data can be checked strictly against a result's types and given back
-  exactly. What it gives up is querying inside `data` in Mongo, which
-  nothing does.
+- **Why data stays CBOR.** Converting `data` to JSON on arrival loses what
+  CBOR has and JSON does not: byte strings and integers beyond ±2^53. Kept as
+  CBOR, data can be checked strictly against a result's types and downloaded
+  back (`application/cbor-seq`) without loss.
 - **Why `sep` and `parent` from the minion.** Paths are the host's. Core
   cannot tell a Windows path from a Unix one with a backslash in a name, nor
   where a root ends on a share, so the minion says how its paths join and
@@ -2349,11 +2335,9 @@ before stay valid. A change that cannot be made that way is a new name
   megabytes: past one message, and past a task's 4 MiB of output and data.
   Kept, it has what a download has: chunks that resume, its type read from
   its bytes, a preview, ranges and a download.
-- **Why mark a screenshot's file, and keep a thumbnail.** Finding an
-  operation's screenshots through their tasks would join two collections for
-  every page of the list; the file's own `kind` makes it one indexed query.
-  A page of them at full size would load megabytes a tile; a thumbnail is
-  tens of KB.
+- **Why screenshots carry a thumbnail.** A gallery of full-resolution
+  screenshots would transfer megabytes per tile; serving a small thumbnail
+  (`?thumb=1`) keeps operation-wide screenshot views fast.
 - **Why the minion keeps `max_rate`.** Core paces no file it receives from
   a minion that starts its own exchanges: the minion sends a chunk and core
   acks it, and an ack held back only makes the minion send the same chunk

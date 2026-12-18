@@ -102,18 +102,17 @@ is gone, at both ends.
   messages in the order they come and replies to each, by its `re`, in
   that order.
 - **Pushes** follow every change to a session's tasks (queued, cancelled, a
-  part taken), coalesced over a tenth of a second (a tunnel's bytes within
-  5 ms, bringing a push already due forward): core sends cancels, and
-  tasks within the allowance, on the connection that carried the session's
-  latest message; and a stream's ack when a stream the minion holds may go
-  on ([Streaming a file](../minion-messages/file-transfers/#streaming-a-file)).
+  part taken): core sends cancels, and tasks within the allowance, on the
+  connection that carried the session's latest message; and a stream's ack
+  when a stream the minion holds may go on
+  ([Streaming a file](../minion-messages/file-transfers/#streaming-a-file)).
   What a push carries is what every message core sends a minion carries
   ([Mechanics by connection kind](../minion-messages/#mechanics-by-connection-kind)).
   A task going out is no change: one on its way over a connection does not
   go again over it, in a push or a reply, while its ack may still come
   ([Tasks](../minion-messages/tasks-and-results/#tasks)).
-  A push that does not get across is tried again by itself, a second
-  later, the wait doubling to 30 seconds while pushes fail.
+  A push that does not get across is retried with exponential backoff up to
+  30 seconds.
 - **A minion checks in at once over a new socket**: its first message ties
   the connection to its session, and its `get_tasks` sets the allowance.
   After that it needs no schedule ([Check-ins are
@@ -160,9 +159,6 @@ sequenceDiagram
 
 **What it changes for core:**
 
-- **Pushing.** Core sends on a connection through one interface (send to a
-  session), whatever holds it; core runs as [one
-  instance](../../architecture/#one-core-instance).
 - **Tasks unasked.** Through a call a minion takes tasks only with
   `get_tasks`. On a persistent connection `get_tasks` becomes a standing
   allowance: core sends tasks as they are queued, within it ([`get_tasks`
@@ -549,9 +545,8 @@ under, and the next one if it stages again.
 | `manual` | an operator: Connect, Disconnect | after an hour without an exchange, as a safety net | targets where every connection counts; tasks queued meanwhile wait, shown waiting for a connection |
 | `always` | core, and again whenever it drops (backing off when it drops at once) | never | a minion meant to be reachable at any moment |
 
-The idle times are the policy's (core's `models.IdleClose`): a connection
-idle past them is closed by core's target loop, which looks every few
-seconds, but not while a task it carried runs (below). Besides, a
+The idle times are the policy's: a connection idle past them is closed
+automatically, except while a task it carried runs (below). Besides, a
 connection closes when:
 
 - an operator disconnects it, whatever the policy (Disconnect closes every
@@ -756,12 +751,12 @@ there, better than check-ins do.
 - **Quiet is not idle.** A channel's idle timeout counts answered pings on a
   connection that carries sessions, so a minion waiting for tasks is not cut
   off.
-- **A session closed** (its operation deleted) is told within 30 seconds
-  over its open connections (`session_closed`, pushed as a reply would
-  carry it), which no longer serve it, and every message after gets the
-  same. Core closes a connection its minion did not start over on 2
-  minutes later. Nothing else closes a `reverse-persistent` connection from
-  core's side: the minion decides when it connects.
+- **A session closed** (its operation deleted) receives `session_closed` over
+  its open connections (pushed as a reply would carry it), which no longer
+  serve it, and every message after gets the same. Core closes a connection
+  its minion did not start over on 2 minutes later. Nothing else closes a
+  `reverse-persistent` connection from core's side: the minion decides when it
+  connects.
 
 | | Open | Closed |
 |---|---|---|

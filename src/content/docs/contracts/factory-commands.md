@@ -241,11 +241,6 @@ build metadata when the build record was deleted;
 
 #### Not given
 
-- **Core's bookkeeping**: the session's revision, its rehello and max tasks
-  send counts, when core removes it; the build's lease and its artifact's
-  check.
-- **Copies of what `build` says**: the session's copies of its build's
-  compression, envelope, codec and connection limit, and the factory kind.
 - **Keys a claim replaced**: those of processes no longer in the session.
 - **How the build went**: its plan, step reports and log.
 - **The session's other records**: its tasks and their results, files,
@@ -332,8 +327,8 @@ no other build's go to one:
 - **Any other error** (`validation_failed`, `unsupported_version`, …): the
   instance refused the task, which ends failed, with the error's message.
 - **No instance takes it**: the task stays queued, and core offers it again
-  on its next pass, every 2 seconds, until one does or an operator stops it,
-  as a minion's task waits for its minion.
+  until one does or an operator stops it, as a minion's task waits for its
+  minion.
 - **The instance that takes it runs it to its end.** A task under way on an
   instance no longer registered (deregistered, declared dead or blocked)
   ends `failed` (`"factory instance <id> stopped while it ran the task"`), and

@@ -174,6 +174,7 @@ By area (each tool's description is in its schema, the guides in the
   same command. Asking first puts a person between the agent's decision
   and the target, line by line; any operator may answer, so an agent's
   work does not wait for its owner alone.
-- **Why MCP alone.** Confining agent keys to one route makes what an agent
-  can do a matter of routing, checked in one place, rather than a check in
-  every resolver.
+- **Why MCP alone.** Agent keys are scoped to selected operations and roles,
+  with optional command confirmation and no account-management surface; exposing
+  a dedicated MCP surface keeps the tool contract explicit and isolated from
+  full user sessions.

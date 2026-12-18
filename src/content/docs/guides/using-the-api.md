@@ -13,7 +13,7 @@ follows.
 ## Keys
 
 A person makes their key in the web app (their menu, API key), or with
-`createMyAPIKey`. It is shown once: core keeps only a hash of it. A script
+`createMyAPIKey`. It is shown once and cannot be read back later. A script
 sends it on every request:
 
 ```http
@@ -35,8 +35,8 @@ once. Its settings, chosen when it is made or regenerated:
 
 What a key never does, whatever its owner may: change the password or
 username, make or change keys (its own or an agent's), end sessions. Those
-fields are marked `@sessionOnly` in the schema and answer `FORBIDDEN` to a
-key: a key that leaked cannot keep or widen its hold on the account. An
+operations require an interactive browser login session and answer `FORBIDDEN`
+to an API key: a key that leaked cannot keep or widen its hold on the account. An
 admin sees each user's key on the users list, and can turn it off or
 delete it. A person changing their own password gives the one they have
 now; a new password is 12 characters at least, 72 bytes at most.
@@ -68,7 +68,7 @@ branches on the code and shows the message.
 |---|---|
 | `BAD_USER_INPUT` | the request is not valid: the message says what |
 | `NOT_FOUND` | what it names does not exist, or is not the caller's to see |
-| `FORBIDDEN` | the caller may not do it (a role, `@sessionOnly`, a read-only key) |
+| `FORBIDDEN` | the caller may not do it (insufficient role, browser-session-only action, or read-only key) |
 | `CONFLICT` | it does not fit the state it met: a stale `expectedRev`, an `Idempotency-Key` used for another request |
 | `UNAUTHENTICATED` | no valid credential (a key expired, disabled or wrong) |
 | `RATE_LIMITED` | too many requests: wait the `Retry-After` seconds |
@@ -96,9 +96,8 @@ Every list reads the same way: `nodes` and `pageInfo`, paged forward with
 `first` and `after` (`pageInfo.hasNextPage`, `endCursor`), or, where a list
 is newest first, back with `last` and `before` (`hasPreviousPage`,
 `startCursor`). A connection also has `edges` (each node with its cursor)
-and `totalCount`. Counting is a scan of everything the filters keep, so
-core counts only when `totalCount` is asked for: leave it out when paging
-through.
+and `totalCount`. Request `totalCount` only when you need the total, leaving it
+out when simply paging through a list.
 
 A sortable list takes `sortBy` and `sortDirection` (`ASC`, `DESC`). A time
 is a `DateTime`: RFC 3339, written in UTC, any offset taken as input. A

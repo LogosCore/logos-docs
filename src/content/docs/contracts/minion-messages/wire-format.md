@@ -190,9 +190,8 @@ packed = {
   it into the minion. A minion packs only when its build has it on; core
   reads packed items from any minion.
 - **The sender chooses each item.** Core packs an item of 256 bytes or
-  more whose deflated form saves an eighth or more of it: as the outbox
-  adds it to a message, and the rest (answers, chunks) as the message is
-  sealed. It never packs a task whose args hold a credential, nor a
+  more whose deflated form saves an eighth or more of it. It never packs a
+  task whose args hold a credential, nor a
   delegate's item (a call or an open names a target's values and
   credentials; a frame is sealed, and does not shrink). A minion may
   follow the same rule. What does not shrink, a compressed file or TLS in

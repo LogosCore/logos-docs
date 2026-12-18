@@ -4,9 +4,9 @@ title: "Codecs"
 
 :::note[Status]
 Built in the protocol package, core and factory-core
-(`pkg/codeclink`). Not yet used: core's JSON envelope, which core's tests
-alone speak, and a factory's own codec outside a test factory. Every other
-build speaks core's CBOR and suite.
+(`pkg/codeclink`). Not yet used in production modules: core's JSON envelope
+and custom factory codecs are currently exercised by test factories alone.
+Every other build speaks core's CBOR and suite.
 :::
 
 A minion message becomes bytes in two layers. Its **envelope** writes the
@@ -300,7 +300,7 @@ call waiting:
 |---|---|
 | a minion's message (`inbound`) | treats it as a message it cannot open: the sync call answers **422**, and the channel answers its client as for any refusal; a socket's frame is dropped. The minion retries as after any failed exchange, and loses nothing: it keeps what was not acknowledged |
 | a reply, or a message core starts (`outbound`) | does not send it: the reply's exchange fails as above; pushes, calls and opens wait in the outbox for the link |
-| a build's or a stage's keys | the build waits in the queue, asked again each time its lease runs out (2 minutes), and fails at its queue deadline; the stage is not answered |
+| a build's or a stage's keys | the build waits in the queue until a factory link answers, and fails at its queue deadline; the stage is not answered |
 | a reply already kept for a message seen again | sends it: it is sealed already |
 
 Core shows it on the session (its factory does not answer, since when),
@@ -369,18 +369,16 @@ core starts waits, and what the minion sends is refused.
 | `PackIn`, `UnpackIn`, `UnpackRoomIn`, `UnpackItemsIn`, `UnpackItemsRoomsIn` | packing in either envelope; `Pack` and the rest are CBOR's |
 | `FactoryCall`, `FactoryAnswerFrame`, `CodecFailure`, `EncodeFactoryCall`, `DecodeFactoryCall`, `EncodeFactoryAnswer`, `DecodeFactoryAnswer`, `FactoryLinkPath`, `HeaderFactoryInstance`, `HeaderLinkSecret`, `MaxFactoryFrameSize`, `MaxLinkFailureMsg` | the factory link's frames (`FactoryInbound`, `FactoryOutbound`, `FactoryKeys`, `FactoryAnswer`, `CodecFailNotOpened`..`CodecFailOther`) and their checks (`Validate`, `ValidateFor`) |
 
-## In core
+## API and UI surface
 
-`logos-core`:
-
-| Where | What |
-|---|---|
-| `pkg/factorylink` | The hub: a link per factory instance, a call to the one with the fewest waiting, answers by request id checked against their call; no link, a dropped link or no answer in time is the factory not answering |
-| `GET /api/factory/link` (`controller/factory_link.go`) | The endpoint, behind the sync call's registration gate: 400 without `Logos-Factory-Instance`, 403 for an instance that is not a registered factory or lacks its link secret, 503 if the gate check fails |
-| `pkg/minionsync/codecs.go` | `readMessage` and `writeMessage`, which every message goes through (a sync call, a socket, a push, a call to a bind minion): core's layers, one factory call each way for the factory's; candidate keys and replaced holders; a stage's keys; the session's `codecDownSince`; `planLimit`; `FactoryUp`, what waited going when a link opens (the hub's `OnUp`); the limit on frames that do not open |
-| `pkg/builds` | A target's codec kept on the build (`envelope`, `codec`), a factory suite's keys asked at the offer, the request's `envelope`, a codec an agentless kind cannot speak refused |
-| Registration | A suite without a dot core does not implement, and a factory's name of another module, refused |
-| GraphQL and the web app | `Build.envelope`, `Build.codec`, `BuildTarget.crypto`/`envelope`, `MinionSession.codecDownSince`; the build overview's Codec row and the session's Codec notice |
+- **`GET /api/factory/link`**: WebSocket endpoint for factory codec links (400
+  without `Logos-Factory-Instance`, 403 for an unregistered factory or invalid
+  `Logos-Link-Secret`, 503 if registry checks are unavailable).
+- **Registration**: suites without a dot that core does not implement, and
+  codec names claiming another module's prefix, are refused.
+- **GraphQL and web app**: `Build.envelope`, `Build.codec`,
+  `BuildTarget.crypto`/`envelope`, and `MinionSession.codecDownSince` (shown in
+  the build overview's Codec row and the session's Codec notice).
 
 ## Open questions
 

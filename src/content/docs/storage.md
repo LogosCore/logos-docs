@@ -6,10 +6,8 @@ Core keeps its files in an S3 object store, SeaweedFS ([Core
 Infrastructure](../core-infrastructure/#seaweedfs--blob-storage)): what
 minions send, recordings, builds, the wiki's attachments, skills. The
 **Storage** page shows admins what the store holds and what would stop it
-taking writes, and runs its maintenance. Core reads the store once a minute:
-SeaweedFS's master, when core is set to reach it, and core's own records of
-what it keeps in each bucket. It also runs the retention cleanups of
-recordings ([below](#retention-cleanups)).
+taking writes, and runs its maintenance and recording retention cleanups
+([below](#retention-cleanups)).
 
 | Who | Can |
 |---|---|
@@ -92,26 +90,13 @@ progress as it goes. An admin stops one (Stop, `storage:manage`): it stops
 before its next step, what it did kept, and ends cancelled, saying who
 asked. A core that stops while one runs marks it failed, saying so.
 
-- **Reclaim space.** Core compacts, one at a time, every volume of every
-  bucket whose deleted files hold a tenth of it or more, the most deleted
-  first: their space comes back to the disk. It goes through SeaweedFS's
-  master over gRPC, volume by volume, and pauses SeaweedFS's own vacuum
-  meanwhile: the master runs one vacuum at a time. It resumes it as it ends,
-  or as core starts again after a core that stopped first.
-
-  Core reads each volume on its volume server before and after, and keeps
-  how it went:
-  - compacted, with the bytes it freed;
-  - skipped, with why: it is read-only, or by then deleted files hold less
-    than a tenth of it;
-  - failed, with why: the master did not compact it, asked 3 times (or, for
-    the first volume, over five minutes, while SeaweedFS's own vacuum ends
-    the volume it was on).
-
-  The details list each volume, and the step under way. Stop ends the
-  reclaim before its next volume: SeaweedFS ends the one under way. A volume
-  answers slower while it is compacted. SeaweedFS also compacts on its own,
-  past 30%.
+- **Reclaim space.** Compacts every bucket volume where deleted files hold at
+  least 10% of the volume, most-deleted first, returning freed space to the
+  disk. Activity lists each volume (compacted with bytes freed, skipped when
+  read-only or below 10% deleted, or failed with reason) and the volume
+  currently under way. Stop ends the reclaim before its next volume. A volume
+  answers slightly slower while being compacted. SeaweedFS also compacts on its
+  own past 30%.
 - **Add a volume.** SeaweedFS gives a bucket a writable volume, which takes
   one free slot: a bucket with no writable volume gets one again, or room
   before much is written to it. It works on a bucket of core's or one
@@ -178,11 +163,8 @@ take now: in all, and by operation (recordings and their bytes, the largest
 first, a page at a time). Nothing is deleted until one is run, every
 operation's or one operation's from its row, and confirmed.
 
-A cleanup runs in the background, 50 recordings at a time, each batch read
-again as it goes: a task marked important since the preview keeps its
-recordings. Core marks a recording first, then deletes its files. One whose
-files the store did not delete gets its mark taken off again, and the
-cleanup stops there, failed, for the next to take it again.
+A cleanup runs in the background, re-checking each recording as it goes so a
+task marked important after the preview still keeps its recordings.
 
 One cleanup runs at a time, an admin's or the policy's, for as long as it
 takes. Stop ends it before its next recording: the one under way is taken
@@ -201,7 +183,7 @@ One for every operation, off until an admin turns it on, at an age (30 days
 before anyone set one). On, core runs a cleanup of every operation's
 recordings at the policy's age: at once when an admin turns it on, then a
 day after the last began, or an hour after one that failed ended, if that is
-sooner. Core looks every 10 minutes whether one is due.
+sooner.
 
 The Retention tab's card shows the policy: on or off, its age, its last
 cleanup and what it took, when the next runs, and who set it last. Its Edit
@@ -217,10 +199,6 @@ cleanup takes now.
 - **A record stays.** A recording cleaned up keeps its record, marked, as an
   artifact deleted does: its task still says a desktop or a terminal was
   recorded, by whom and when, without its files.
-- **Marked first, then deleted.** The mark keeps the encoder off a
-  recording a cleanup takes, and comes off again when the store keeps its
-  files: no record says cleaned up while its files stay, and no file stays
-  that no record names.
 - **Off until an admin turns it on.** On a store that has gathered
   recordings for months, a first cleanup takes all of them at once. Turning
   the policy on says what that takes first.
@@ -231,13 +209,6 @@ cleanup takes now.
   leave a recording or a download pointing at nothing. A cleanup deletes the
   files and marks their record together, and SeaweedFS frees the space
   afterwards.
-- **Reclaim, volume by volume.** SeaweedFS's HTTP vacuum walks every volume,
-  ten seconds apart, and answers once all are done: core could neither see
-  where it was nor stop it. It also returns at once, having done nothing,
-  while SeaweedFS's own vacuum holds the master's one lock. So core drives
-  the reclaim itself, one volume a call over the master's gRPC, pauses
-  SeaweedFS's own vacuum, and reads each volume on its server to know what
-  happened to it.
 - **No time limit, a stop instead.** A reclaim of a large store, or a first
   cleanup of months of recordings, takes as long as it takes: a limit would
   fail it halfway. What an admin needs is to see where it is, and to stop

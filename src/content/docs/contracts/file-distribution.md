@@ -291,11 +291,10 @@ names (the envelope's `source.instance`). Request `payload`:
 
 Core grants it when the strategy names the asking instance, a registered
 channel that declares distribution, the strategy is `active`, the recipient
-meets its [rules](#rules), and its rolling has a file there to give. It picks the file and takes one download
-off then, in one write that holds only while the strategy is still active
-with a download left and has not changed since the file was picked (a
-fetch that loses that race picks again): two fetches never take the last
-download twice, nor one share twice. Reply `payload`:
+meets its [rules](#rules), and its rolling has a file there to give. Core
+atomically picks the file and decrements the available downloads: two
+concurrent fetches never take the last download twice, nor one share twice.
+Reply `payload`:
 
 ```json
 {
@@ -378,11 +377,10 @@ into the set it holds, and calls core through the session's `CoreClient`.
 
 ## Design notes
 
-**Core decides every download.** The downloads a strategy has left are kept
-in one place and taken off in one write that checks the strategy is still
-active: two instances, two requests at once or a resent call never hand out
-more than the operator allowed. The channel's set is for knowing what it
-serves; it never decides a download.
+**Core decides every download.** Available downloads are tracked and
+decremented atomically in core: two instances, two requests at once or a
+resent call never hand out more than the operator allowed. The channel's set
+is for knowing what it serves; it never decides a download.
 
 **A channel knows a strategy by its id and params alone.** That is all it
 needs to serve one: the params say how, the id is what it asks core by, and
@@ -401,10 +399,10 @@ download taken off, whether its bytes reach the recipient or not.
 
 **Core picks the file, not the channel.** A strategy of several files is
 one strategy to the channel: one id, one set of params, one place it
-serves them (a path). Which file each download gets is decided with the
-download, in the same write, from counts only core keeps: a channel could
-not roll files fairly across its instances or its restarts, and needs to
-know nothing of them to serve one. Each grant carries the file it gives.
+serves them (a path). Which file each download gets is decided atomically
+with the grant from counts only core keeps: a channel could not roll files
+fairly across its instances or its restarts, and needs to know nothing of
+them to serve one. Each grant carries the file it gives.
 
 **Rules are core's, on what the channel says.** A channel already tells
 core who each fetch is for, in its own structure; rules read that

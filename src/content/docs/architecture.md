@@ -19,9 +19,8 @@ follows one minion from its build to its tasks.
   lifecycle, module management and the live log tail, channel endpoints, minion
   builds and the minions they create, and the data-plane endpoint that channels
   relay minion traffic to.
-- **Operator UI and API clients**: the web app (React) works over core's
-  GraphQL and REST APIs. AI agents reach core through its MCP endpoint
-  (`/api/v1/mcp`).
+- **Operator UI and API clients**: the web app works over core's GraphQL and
+  REST APIs. AI agents reach core through its MCP endpoint (`/api/v1/mcp`).
 - **Modules**: separate processes, each a registered instance of a module type,
   built on the Go SDKs. See [Module Types](../module-types/).
   - **Channel modules** carry minion traffic between minions and core, each
@@ -31,8 +30,8 @@ follows one minion from its build to its tasks.
     [Writing a Factory](../guides/writing-a-factory/) says how to build one.
 - **Message bus (RabbitMQ)**: the control plane between core and the modules.
 - **MongoDB**: core's persistence.
-- **Redis**: login sessions, caches, and the ids and replies of recent minion
-  messages ([Freshness and replay](../contracts/minion-messages/wire-format/#freshness-and-replay)).
+- **Redis**: login sessions, caches, and message replay windows
+  ([Freshness and replay](../contracts/minion-messages/wire-format/#freshness-and-replay)).
 - **SeaweedFS**: object storage over the S3 API, for wiki files, build files
   and build artifacts.
 
@@ -89,7 +88,7 @@ follows one minion from its build to its tasks.
 | [Module management](../contracts/module-management/) | Built (prototype): configuration, actions, status values, change history. |
 | [Live log tail](../contracts/module-logs/) | Built (prototype): streamed to the operator's browser, never stored. |
 | [Channel endpoints](../contracts/minion-connection/) | Built: an operation's saved connection settings, with export and import. |
-| [Minion builds](../contracts/minion-build/) | Built: build schemas, builds offered to factory instances, progress, artifacts checked with self-describing descriptors (`format`, `platform`, `traits`) and typed `metadata`, the minion recorded. Draft: bundle targets (`kind: "bundle"`), artifact `inputs` with `accepts` matching, `platform_from` derivation and build lineage ([Bundles and artifact inputs](../contracts/minion-build/#bundles-and-artifact-inputs)). |
+| [Minion builds](../contracts/minion-build/) | Built: build schemas, builds offered to factory instances, progress, artifacts checked with self-describing descriptors (`format`, `platform`, `traits`) and typed `metadata`, the minion recorded. Draft: bundle targets (`kind: "bundle"`), artifact `inputs` with `accepts` matching, `platform_from` derivation and build lineage ([Bundles and artifact inputs](../contracts/minion-build/#bundles-and-artifact-inputs)), and multi-step build and bundle pipelines ([Build Recipes](../contracts/build-recipes/)). |
 | Data plane | Built: the [sync call](../contracts/channel-core-sync/), connection sockets and the control link ([Connections](../contracts/channel-core-connections/)), with a registration gate and size limits. A message sent again gets the reply it got; a replay is refused ([Freshness and replay](../contracts/minion-messages/wire-format/#freshness-and-replay)). |
 | Payload crypto | Built: `aes-256-cbc-hmac-sha256`. Core generates each build's keys, gives each minion process keys of its own when it stages, and seals and opens every frame ([Wire Format](../contracts/minion-messages/wire-format/)). |
 | Tasking | Built: sessions, tasks and results, listings into the file browser, and file transfers both ways ([Minion Messages](../contracts/minion-messages/), [Task Results and Actions](../contracts/task-results-and-actions/)). Factory commands, which a factory runs itself in every session of its builds, are built too ([Factory Commands](../contracts/factory-commands/)). |
@@ -123,42 +122,11 @@ follows one minion from its build to its tasks.
 
 ## One core instance
 
-Core runs as a single process. Its data is shared (MongoDB, Redis, the
-object store), so most of it would work from several, but not all of it:
-
-- **The event bus is in the process.** It feeds the web app's live views
-  (GraphQL subscriptions). With two instances, a change one handles (a
-  minion's result, a new session) never reaches browsers connected to the
-  other.
-- **Background jobs run in every process**: the lifecycle reaper, the build
-  scheduler, the sweeps of minion files and streams, the wiki's auto-backup.
-  Only the build scheduler is guarded against a second instance (a lease on
-  each build it offers).
-- **Open connections belong to a process.** A minion's connection socket,
-  and a module's control link, is held by one instance, and only that one can
-  send on it.
-
-So the Helm chart runs one core replica. A rollout runs the new pod beside
-the old one for a few seconds; that is harmless. A deploy or a crash leaves
-core unreachable for a moment, which minions take as a failed check-in and
-retry.
-
-Scaling out is not built, and three rules keep it a contained change when it
-is:
-
-1. **Mongo and Redis decide.** A process may cache what it reads, never hold
-   the only copy of something another instance would need.
-2. **Every push to a minion connection goes through one interface** (send to
-   a session). With one instance it finds the connection in memory; with
-   several it learns which instance holds it and hands the message over, and
-   no caller changes.
-3. **A periodic job is safe to run twice at once**: a conditional update, or
-   a lease like the build scheduler's.
-
-Adding instances then means: an event bus shared between them (a RabbitMQ
-fanout exchange, one queue per instance, behind the bus interface core
-already has), handing pushes to the instance that holds a connection, and
-guards on the background jobs that lack them.
+Core runs as a single process, and the Helm chart deploys a single core replica.
+A rollout runs the new pod beside the old one briefly; a restart or crash leaves
+core unreachable for a moment, which minions treat as a failed check-in and
+retry on their normal schedule. Multi-replica horizontal scaling of core is not
+supported today.
 
 ## Trust Boundaries
 
@@ -207,5 +175,4 @@ Planned:
 5. ~~The payload crypto contract.~~ Resolved — see [Wire Format](../contracts/minion-messages/wire-format/).
 6. ~~The contract for a build's commands.~~ Resolved — see [Minion Messages](../contracts/minion-messages/) and [Task Results and Actions](../contracts/task-results-and-actions/).
 7. Several core instances: see [One core instance](#one-core-instance).
-8. How channels and factories prove who they are: today core admits a
-   registered, unblocked instance by the instance id it asserts.
+8. ~~How channels and factories prove who they are.~~ Resolved — see [The link secret](../contracts/module-lifecycle/#the-link-secret).

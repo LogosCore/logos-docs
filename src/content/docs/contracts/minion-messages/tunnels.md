@@ -370,11 +370,10 @@ tunnel whose streams the sender opens, with reason 4.
 
 **Given up.** A stream core waits on (bytes the minion has not acked, an
 open it has not answered, controls) with nothing of it heard from the
-minion for 15 minutes (`miniontunnels.StreamGiveUp`, checked every 15 s)
-is over, as TCP gives up a connection whose sends go unacknowledged: core
-resets its client's connection, sends `reset` (should the minion come
-back), and lists it ended `no_reply`. A stream with nothing waiting is
-never given up, however quiet: an idle shell keeps its stream.
+minion for 15 minutes is over, as TCP gives up a connection whose sends go
+unacknowledged: core resets its client's connection, sends `reset` (should
+the minion come back), and lists it ended `no_reply`. A stream with nothing
+waiting is never given up, however quiet: an idle shell keeps its stream.
 
 **Sent twice, safely.** `tunnel` for a stream its receiver has is answered
 with its `tunnel_reply` again; `tunnel_data` before `next` is dropped (and acked
@@ -459,8 +458,7 @@ Core answers SOCKS on the task's port:
   address taken is result 10, in use.
 - **Scans through it** (`nmap -sT`, netexec, `proxychains` sweeps): each
   probe is a stream, its reply the port's state (refused: closed; timed
-  out: filtered). A stream's number costs no write (core takes them a
-  thousand at a time), and `max_streams` bounds how many go at once. SOCKS
+  out: filtered), and `max_streams` bounds how many go at once. SOCKS
   carries no ICMP: the [VPN front](../../vpn-front/#icmp) does.
 
 ## HTTP proxy
@@ -546,8 +544,8 @@ terminal's, both ways, and its close hangs the process up.
   process, in a terminal of the task's `rows` and `cols` (``socat
   file:`tty`,raw,echo=0 tcp:core:41005``, or `nc` for a line at a time);
   what the client types goes with the open. The **web terminal**: the
-  task's Terminal tab opens one (xterm.js, a WebSocket to core, `GET
-  /api/v1/minion-tasks/{id}/terminal?rows=&cols=`, for an operator of the
+  task's Terminal tab opens one (`GET
+  /api/v1/minion-tasks/{id}/terminal?rows=&cols=`, WebSocket, for an operator of the
   operation), sized as it is drawn and resized as it changes; one in each
   view of the task, any number across operators and pages, each a stream of
   the task, its client `web: <user>`.
@@ -646,19 +644,10 @@ sequenceDiagram
   has gets its reply again, never a second connect; one for a stream that
   went (its number at or below the last core kept) a close, reason 3. Core
   takes no `tunnel_reply` from the minion for a stream of the minion's.
-- **No operational port.** Core keeps the listener (`minion_listeners`: the
-  task, its session and operation, where the minion is to listen and where
-  it says it does, its front and the destination, the last stream number
-  and how many streams it
-  opened, the task's `max_streams`, `timeout` and bandwidth cap, who opened
-  it and when) while the task runs. The last stream number is kept before
-  core connects a stream, one write at a time for the highest so far: a
-  burst of the minion's connections costs a write or two, not one each.
-  A restart takes up the tasks still running: their streams went (the
-  minion's next word of each is answered with a close), new ones open, and
-  an old one is never connected again. One kept from a reverse SOCKS proxy,
-  from before core dropped them, is not taken up: its task is stopped,
-  saying why.
+- **No operational port.** Core tracks the active listener while the task
+  runs. A restart resumes tasks still running: earlier streams end (the
+  minion's next item for each is answered with a close), new ones open, and
+  an old stream number is never connected again.
 - **Stop** cancels the task: the minion closes its listener and every
   stream, and ends the task ok; core closes its connections.
 
@@ -832,9 +821,8 @@ restart goes on with it. Core enforces it alone, the minion unchanged:
   terminal's program) and filtered (open, ended) by the server. The
   task's live updates carry the numbers, once a second at most while its
   streams move.
-- **Each stream, in core's memory alone** and only while its task runs:
-  every open one and the latest 1000 that ended (the tunnel's `kept`). Each
-  says its number, the client's address (a web terminal's and a web
+- **Each stream, while its task runs alone**: every open stream and the
+  latest 1000 that ended (the tunnel's `kept`). Each says its number, the client's address (a web terminal's and a web
   desktop's, `web: <user>`; a reverse port forward's: who
   connected at the minion), the destination as the tool named it, when it
   opened, the minion's reply (result, `bound`, `msg`; a reverse port
@@ -848,10 +836,8 @@ restart goes on with it. Core enforces it alone, the minion unchanged:
   streams go and the tab says so. The bytes themselves are never kept.
 - **What a tunnel came to**, kept with its task as its tunnel closes (the
   task's `tunnel`: its streams counted, the bytes each way): what its tab
-  shows once it ended. While it runs its port or listener keeps its bytes
-  so far (every 15 s, and as core stops), so a restart counts on from them;
-  its streams' list starts again empty. An older core kept each stream in
-  `minion_tunnel_streams`: core drops that collection as it starts.
+  shows once it ended. Byte totals persist across restarts while the task
+  runs, whereas the live stream list starts empty after a restart.
 - **A desktop's recordings**, kept past the task's end, until the
   operation is deleted or a retention cleanup takes their files
   ([Recordings](../../tunnel-fronts/#recordings)).
@@ -881,10 +867,9 @@ restart goes on with it. Core enforces it alone, the minion unchanged:
 | A SOCKS client waiting for its stream to open | the command's `timeout` (10 s by default) and 30 s more |
 | What core reads of a client ahead of the minion's ack | the minion's room, 1 MiB at most |
 | Sent and not acked, or a window shut, before core sends again (or probes) | its session's round trip and four times its spread: 5 s at least, a minute at most |
-| A stream core waits on with nothing of it heard from the minion | 15 minutes (`StreamGiveUp`), then core resets it; checked every 15 s |
+| A stream core waits on with nothing of it heard from the minion | 15 minutes, then core resets it |
 | The least piece of a stream's bytes core sends while it has more | 1 KiB, or half of what a message has for tunnels when that is under 2 KiB |
 | A stream's window core gives, as it grows | 4 MiB; 32 MiB over a tunnel's streams together; a capped tunnel's, not at all |
-| Stream numbers core takes for a port's task at a time | 1000 (`StreamBlock`): one write for a thousand streams |
 | A capped tunnel's burst | a second of its cap, 64 KiB at least |
 | A unix socket's path or a pipe's name, a process's program | 1024 bytes, printable |
 | A process's args | 64, 8 KiB together |
@@ -898,7 +883,7 @@ restart goes on with it. Core enforces it alone, the minion unchanged:
 | A UDP reverse forward's stream with no datagram either way | 2 minutes, then the minion closes it (core: 3 minutes) |
 | A UDP reverse forward's datagrams held for core's reply, per source | 256 KiB |
 | Ended streams a running tunnel lists | the latest 1000 (every open one too); none once its task ended |
-| A tunnel with no stream open, before core stops it | the task's `stop_idle` (by default `1h` for a `tunnel`, never for a `reverse_tunnel`); checked every 15 s |
+| A tunnel with no stream open, before core stops it | the task's `stop_idle` (by default `1h` for a `tunnel`, never for a `reverse_tunnel`) |
 
 ## Design notes
 
@@ -964,15 +949,12 @@ stranger's host by design, so core takes nothing from it that reaches
 further than the operator chose: a reverse port forward reaches one
 destination, the operator's pick, and nothing else.
 
-**Streams are not stored.** A tunnel used for hours has streams by the
-hundred thousand: a scan through a proxy makes one a probe (every port of
-a /24, 16.7 million), a browser hundreds a page. Stored, they cost writes
-on every connect, and a search that matches nothing, the open ones, or the
-totals read every stream the task had (1.4 s a million, measured), while an
-operation runs many such tunnels and keeps little of value in them. What
-an operator looks at is what goes on now: the open streams and the latest
-that ended, a search away. So core keeps those in memory while the task
-runs, and what the tunnel came to with its task.
+**Streams are not persisted.** A tunnel used for hours can open hundreds of
+thousands of streams (a port scan makes one per probe, a browser hundreds per
+page). Operators inspect active streams and recent history while the tunnel
+runs, and summary totals once it ends, so core keeps only active streams and
+the latest 1,000 ended streams while the task is running, and stores aggregate
+counts and byte totals on the task.
 
 **A reverse forward's streams are the minion's.** A connection comes to the
 minion's listener with no one asking: the minion opens it at once, rather

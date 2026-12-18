@@ -45,7 +45,7 @@ sequenceDiagram
 |---|---|
 | Exchange | `logos.core.rpc` (direct) |
 | Routing key | `core` |
-| Request queue | `logos.core.rpc` (competing consumers across core instances) |
+| Request queue | `logos.core.rpc` |
 | Reply | direct reply-to (`amq.rabbitmq.reply-to`), `correlation_id` echoed |
 | Body | [AMQP envelope](../amqp-envelope/) / RPC reply envelope |
 
@@ -204,7 +204,7 @@ Reply `payload`:
 }
 ```
 
-Core persists the registration in its module registry (MongoDB) and may now issue
+Core records the registration in its module registry and may now issue
 management RPC to `rpc_queue`. `link_secret` is new at every registration:
 the instance's requests to core's module endpoints carry it from now on
 ([The link secret](#the-link-secret)). `config.policy` and `config.feature_flags` are
@@ -349,11 +349,10 @@ the instance:
   link or factory link replaces the instance's own only with it, so nobody
   who learns an instance id can take its calls, the credentials and keys
   they carry, or a factory's plaintext.
-- **New at every registration, the one before still taken.** Core keeps
-  only hashes (SHA-256): of the latest secret and of the one before, so a
-  link the module opens as it registers again, with the earlier one, is
-  taken. A socket authenticates once, when it opens: one opened before a
-  registration again stays.
+- **New at every registration, the one before still taken.** Both the latest
+  secret and the immediately preceding one are accepted, so a link the module
+  opens while re-registering is taken. A socket authenticates once, when it
+  opens: one opened before a re-registration stays.
 - **The trust root is the broker.** Only a process that registers over
   RabbitMQ, with its credentials, gets a secret: a module on another host
   reaches the broker over TLS (`RABBITMQ_TLS`, core's front on 5671: [How
@@ -428,6 +427,6 @@ routed as `<module_type>.<instance>.<event>` (envelope type `module.<event>`,
 payload `{"module_type", "instance", "event"}`), where the event is one of
 `registered`, `deregistered`, `declared_dead`, `blocked`, `unblocked` and
 `deleted`; it also logs it, and the web app's module views update on it at
-once. Core keeps no lifecycle history of its own: the registry row holds the
-latest times (registered, last heartbeat, deregistered, blocked). Nothing
-subscribes to the events yet.
+once. Core keeps no separate lifecycle history beyond the latest timestamps
+(registered, last heartbeat, deregistered, blocked). Nothing subscribes to the
+events yet.

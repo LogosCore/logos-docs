@@ -47,7 +47,7 @@ graph TD
 
     CS -- "read/write" --> DB
     HP -- "wiki documents" --> DB
-    CS -- "sessions, caches, recent minion messages" --> RDS
+    CS -- "sessions, caches" --> RDS
     CS -- "objects (S3 API)" --> SFS
     IP -- "build files, artifacts, factory link" --> CS
 ```
@@ -80,36 +80,21 @@ See [AMQP Routing Conventions](../contracts/amqp-conventions/) for the queues an
 
 ## MongoDB — Persistence Layer
 
-- **Role**: core's durable storage. The module side:
-
-  | Collection | Holds |
-  |---|---|
-  | `module_registry` | registered channel and factory instances, their lifecycle state, their declared schemas and icons |
-  | `module_instance_config`, `module_instance_config_changes` | each managed instance's desired configuration, and its change history |
-  | `module_action_invocations` | the actions operators invoked, and how they ended |
-  | `operation_channel_endpoints` | each operation's channel endpoints |
-  | `build_files`, `builds`, `minions` | build uploads, build records, and the minions successful builds created |
-  | `minion_stagings`, `minion_sessions`, `minion_targets` | minion processes staging, their sessions, and `bind` minions' targets |
-  | `minion_tasks`, `minion_task_parts`, `minion_files` | tasks, what they returned, and the files minions sent |
-  | `fs_entries`, `fs_listings` | the [file browser](../contracts/file-browser/)'s view of each machine |
-  | `operational_ports`, `minion_listeners` | [tunnels](../contracts/minion-messages/tunnels/)' ports on core, and minions' listeners |
-  | `operational_port_uses`, `operational_port_heat` | what each session took operational ports for, and how many times each port was taken |
-
-  Next to them: users, operations and their members, login sessions (an
-  insert-only record of who signed in; live sessions are in Redis), API keys,
-  the wiki, findings (hosts, credentials, hashes) and the operators' tasks
-  board.
-- **Why MongoDB**: schema-flexible document model maps well to semi-structured audit/event data. Supports evolving MVP contracts without rigid schema migrations.
+- **Role**: core's durable storage for users, operations and their members, API
+  keys, module registrations and desired configurations, channel endpoints,
+  builds and minions, sessions, tasks, findings (hosts, credentials, hashes),
+  the wiki, and the operators' task board.
+- **Why MongoDB**: schema-flexible document model suited to evolving module
+  schemas and operational event data.
 - **Connections**: Core Server, and hocuspocus for the wiki documents it edits.
   Modules never reach the database.
 
 :::note
-MongoDB stores the **desired** configuration of each managed module instance
-(`module_instance_config`), its change history and action invocations. The
-module itself persists nothing: it applies what core sends at registration and
-on every change, and reports what it applied. See
-[Module Management](../contracts/module-management/). Module logs are never
-stored in core.
+MongoDB stores the **desired** configuration of each managed module instance,
+its change history and action invocations. The module itself persists nothing:
+it applies what core sends at registration and on every change, and reports
+what it applied. See [Module Management](../contracts/module-management/).
+Module logs are never stored in core.
 :::
 
 :::note
@@ -119,16 +104,10 @@ MongoDB resolves the database engine decision listed as pending in the
 
 ## Redis — Sessions and Caches
 
-- **Role**: the live state core keeps fast, and can lose:
-  - login sessions: refresh tokens and each user's live sessions (required:
-    core does not start without Redis);
-  - caches, for which Redis may also be disabled;
-  - the ids of minion messages seen in the last 24 hours, and the replies
-    core gave in the last 10 minutes
-    ([Freshness and replay](../contracts/minion-messages/wire-format/#freshness-and-replay));
-  - the chunks of a file a minion streams, on their way to the downloader;
-  - the data plane's registration gate: each registered instance's module
-    name, and whether it carries minions.
+- **Role**: ephemeral state and caches — active operator login sessions
+  (required: core does not start without Redis), short-lived caches, and minion
+  message replay windows
+  ([Freshness and replay](../contracts/minion-messages/wire-format/#freshness-and-replay)).
 - **Connections**: Core Server only.
 
 ## SeaweedFS — Blob Storage
@@ -155,8 +134,8 @@ MongoDB resolves the database engine decision listed as pending in the
   left"). A bucket that cannot grow needs free disk on the volume server.
 - **Watched and maintained** on the admins' Storage page: what each
   bucket holds, the slots left, reclaiming deleted files' space, and the
-  retention cleanups of recordings. Core reads the master's API for it
-  (`SEAWEEDFS_MASTER_URL`), a minute apart ([Storage](../storage/)).
+  retention cleanups of recordings (`SEAWEEDFS_MASTER_URL`:
+  [Storage](../storage/)).
 - **Why SeaweedFS**: lightweight, self-hosted, S3-compatible API. Avoids external cloud dependencies and keeps binary blobs out of the document database.
 - **Connections**: Core Server alone reads and writes. A factory never
   reaches it: a build's files and its artifact go through core, which
@@ -183,11 +162,9 @@ MongoDB resolves the database engine decision listed as pending in the
     without nginx's body limit, and the files of the fetches core grants
     channels (`/api/channel/distribution/`), unbuffered;
   - `/` → the web app.
-- **The image**: `ghcr.io/logoscore/logos-nginx`, built from
-  `logos-core/deploy/nginx` and published with every change there (tags
-  `latest`, `main`, `sha-<commit>`). The routes live with core's code
-  (`deploy/nginx/locations.conf`), so a new route reaches every deployment
-  with the image; the dev stack runs the same image. Set by environment:
+- **The image**: `ghcr.io/logoscore/logos-nginx` (tags `latest`, `main`,
+  `sha-<commit>`), used by both production deployments and the dev stack. Set by
+  environment:
 
   | Variable | Default | |
   |---|---|---|
@@ -300,35 +277,20 @@ saying which (channel-core's clients).
   operator.
   guacd records nothing either: core records each desktop as it relays it
   ([Recordings](../contracts/tunnel-fronts/#recordings)).
-- **Image**: `logos-guacd` (`logos-core/deploy/guacd`), guacamole-server,
-  patched (an RDP desktop's workstation name and client OS, its
-  time zone reaching the server, and a connection abandoned as its user
-  leaves) and with the time
-  zones (`tzdata`), built by Apache's own
-  Dockerfile against **FreeRDP 3**, every library
-  pinned (`versions.env`), published by CI as `ghcr.io/logoscore/logos-guacd`
-  (the tag core runs is in its Compose file and Helm values). Not the
-  official `guacamole/guacd`: its FreeRDP 2 makes guacd abort an RDP connection
-  whose desktop is resized during a paint (a desktop following the web app
-  to full screen and back), which upstream fixed for FreeRDP 3.8 and later
-  alone (GUACAMOLE-2078).
-- **Version**: the release the web app's vendored Guacamole client is
-  (`frontend/src/vendor/guacamole`): change them together.
+- **Image**: `ghcr.io/logoscore/logos-guacd`, guacamole-server built against
+  **FreeRDP 3** with `tzdata` and Logos's RDP patches (workstation name, client
+  OS, time zone reload, frame-ack suspension, and clean abort when a viewer
+  leaves before login). Run the tag pinned in core's Compose file and Helm
+  values rather than upstream `guacamole/guacd` (whose FreeRDP 2 build aborts
+  RDP sessions resized during a paint, GUACAMOLE-2078).
 
 ## guacenc — Recording videos (optional)
 
-- **Role**: makes a video of each desktop's recording once it ended
-  ([Recordings](../contracts/tunnel-fronts/#recordings)), a tenth
-  to a fiftieth of its size: `guacenc`, guacamole-server's own, draws it,
-  and ffmpeg encodes it as H.264 in MP4. A [media
-  stream's](../contracts/task-results-and-actions/#media_stream) recording
-  comes as Matroska (`/media`), which ffmpeg alone encodes: its first video
-  track as H.264, its sound mixed as AAC at the bit rate core asks
-  (`audio_bitrate`, by the tracks' rate and channels), silence where
-  frames are missing; and maps such a recording's sound (`/audio-map`:
-  its peaks, a coarse spectrogram, its loud parts, as JSON, a second or so
-  an hour of it). Core sends it a recording and stores what it answers
-  with; one at a time of each.
+- **Role**: converts ended desktop recordings
+  ([Recordings](../contracts/tunnel-fronts/#recordings)) and
+  [media stream](../contracts/task-results-and-actions/#media_stream) recordings
+  into compact H.264/AAC MP4 videos (plus audio peak/loudness timelines for
+  media streams), using `guacenc` and `ffmpeg`.
 - **Configuration**: core's `GUACENC_URL` (`http://guacenc:4823`): the
   development stack sets it (empty in `.env` turns it off), and the Helm
   chart when `guacenc.enabled` (on by default; `guacenc.tmpSize` the room a
@@ -339,11 +301,9 @@ saying which (channel-core's clients).
   again later; once it answers, those left are converted, the oldest
   first.
 - **Reach**: core alone, as guacd; it keeps nothing past a conversion.
-- **Image**: `logos-guacd`'s own, with ffmpeg in it, run with another
-  command (`guacenc-worker`, a small HTTP worker of `logos-core/deploy/guacd`):
-  one image, so the recorder and the renderer are always the same
-  guacamole-server. Its own container, not guacd's: an encoding takes a
-  core of CPU while it runs, and live desktops keep theirs.
+- **Image**: the `ghcr.io/logoscore/logos-guacd` image (which includes `ffmpeg`)
+  run in its own container with the encoder worker entrypoint, keeping encoding
+  CPU load isolated from live desktop sessions.
 
 ## Keycloak — Single Sign-On (optional)
 
@@ -448,7 +408,7 @@ traces in SeaweedFS, Grafana) and is planned. None of it runs.
 | Core Server | guacd | Guacamole protocol (TCP 4822) | Desktop sessions, relayed to the web app |
 | guacd | Core Server's operational ports | RDP, VNC, SSH, Telnet | A desktop's server, through its task's port and minion |
 | Core Server | guacenc | HTTP (4823) | A desktop's or a media stream's recording in, its video out |
-| Core Server | Redis | RESP | Sessions, caches, recent minion messages, stream chunks |
+| Core Server | Redis | RESP | Sessions, caches, replay windows |
 | Core Server | SeaweedFS | HTTP (S3-compatible) | Object storage |
-| Core Server | SeaweedFS's master and volume servers | HTTP (9333, 8080), gRPC (19333) | The Storage page: volumes, slots, disks, adding a volume (HTTP); reclaiming space, one volume at a time (the master's gRPC) |
+| Core Server | SeaweedFS master and volume servers | HTTP, gRPC | Storage page status, adding volumes, and reclaiming space |
 | Factory Modules | Core Server (or its front) | HTTP(S) | Build files in, artifacts out (`/api/factory/builds/`) |

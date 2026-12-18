@@ -231,16 +231,15 @@ core](../../core-infrastructure/#how-modules-reach-core)).
   core and the channel, and drop every SSH session when core restarts. In
   the channel, the minion protocol stays the only one, and core changes
   little.
-- **Why keys, not a suite of no crypto.** A `none` suite was built first,
-  and dropped: it made an agentless channel's factory a special case everywhere in core
-  (unsealed messages, no keys, no staging, its own marks in the UI), while
-  a page and an SSH server are reached the same way. With keys, core seals
-  every message alike, and `agentless` means one thing: the channel gets
+- **Why keys, not a suite of no crypto.** Without keys, an agentless channel's
+  factory would be a special case (unsealed messages, no keys, no staging),
+  even though a page and an SSH server are reached the same way. With keys,
+  every message is sealed alike, and `agentless` means one thing: the channel gets
   what a minion would keep (the keys, and [the acting task](#the-acting-task)).
   The keys travel with the messages they seal over the link, so
   they hide nothing from whoever reads that link; what they keep is that
   only core and the channel can speak under a build's or a session's id,
-  which a suite of no crypto gave to anyone who knew the id.
+  which a suite of no crypto would give to anyone who knew the id.
 - **Why core gives back the task, not the identity.** The identity says
   who the session runs as; making it again takes how: the method, the
   user, the password. Only the task says that, and its command is the

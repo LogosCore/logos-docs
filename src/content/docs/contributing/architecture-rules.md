@@ -5,14 +5,8 @@ title: "Architecture Rules"
 The rules every change keeps. Each says why in a line, and links to where
 the docs explain it.
 
-1. **One core instance.** Core runs as one process, and the Helm chart runs
-   one replica. Why: its event bus, its background jobs and minions' open
-   connections live in the process. Scaling out is not built, and three
-   rules keep it a contained change: MongoDB and Redis decide, and a process
-   only caches what it reads; every push to a minion connection goes through
-   one interface, send to a session, never a socket its caller holds; a
-   periodic job is safe to run in two processes at once (a conditional
-   update, or a lease like the build scheduler's).
+1. **One core instance.** Core runs as a single process, and the Helm chart
+   deploys a single core replica.
    [One core instance](../../architecture/#one-core-instance).
 
 2. **Channels are plaintext-blind.** A channel hands core a minion's sealed

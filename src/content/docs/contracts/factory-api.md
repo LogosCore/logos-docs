@@ -166,8 +166,8 @@ holds, a task token (`lgf_…`) is **always refused (`FORBIDDEN`)** on:
   `deleteCredentials`, `deleteHash`, `deleteTask`, `deleteTasks`,
   `deleteWikiDocument`, `deleteOperationFile`, `deleteBuild`, `deleteMinionSession`.
 - **Builds and channel endpoints** — creating or modifying builds or channel endpoints.
-- **Users, keys, modules, storage and GraphQL subscriptions** — `@sessionOnly`
-  fields, personal API keys, agent keys, module management/logs, storage
+- **Users, keys, modules, storage and GraphQL subscriptions** — user
+  administration, personal API keys, agent keys, module management/logs, storage
   administration, and `/api/v1/graphql/ws`.
 
 ## Authority, attribution and agent-queued tasks

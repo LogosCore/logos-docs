@@ -432,12 +432,10 @@ instance with the fewest calls waiting:
   [development instance](../module-lifecycle/#moduleregister) routes its calls
   to that instance alone, and no other session's calls go to a development
   instance.
-- **Deleted build records**: because `MinionSession` snapshots its build's
-  factory kind, target, platform, commands and pinning
-  ([Session lifetime](../minion-messages/sessions/#session-lifetime)), and
-  neither `factory.preprocess` nor `factory.postprocess` requires the stored
-  `factory.build` request, both hooks continue to work on open sessions even
-  after their build record has been deleted.
+- **Deleted build records**: because neither `factory.preprocess` nor
+  `factory.postprocess` requires the original `factory.build` request, both
+  hooks continue to work on open sessions even after their build record has
+  been deleted ([Session lifetime](../minion-messages/sessions/#session-lifetime)).
 - **`busy`, `validation_failed` or `unsupported_version`**: core tries the
   next eligible instance (or retries shortly when all are busy or being
   upgraded).

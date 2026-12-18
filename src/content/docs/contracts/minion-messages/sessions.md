@@ -421,12 +421,8 @@ first speaks over a persistent connection of its own, and clears it when its
 last closes, when another process claims the session, and as core starts,
 since the connections went with the process before.
 
-Every message is a check-in. A busy session's (a tunnel's, a media
-stream's, many a second) are written every 5 seconds at most: its last
-seen and the time it goes late move by that much at most. One that changes
-anything else (a schedule said, another address or path, a session archived
-or about to be purged) is written at once, and an address's count of
-messages takes the ones left unwritten.
+Every message is a check-in, updating the session's `last_seen` timestamp,
+active address, and message counters.
 
 ## Connections
 

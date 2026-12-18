@@ -161,7 +161,7 @@ its folder at it.
 
 ## API
 
-GraphQL (`file_browser.graphql`), for any member of the operation (actions
+GraphQL, for any member of the operation (actions
 take an operator, as tasks do). Each is asked for by a session, and answers
 for its machine:
 

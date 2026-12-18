@@ -123,6 +123,7 @@ export default defineConfig({
               label: "Factories",
               items: [
                 { slug: "contracts/minion-build" },
+                { slug: "contracts/build-recipes" },
                 { slug: "contracts/task-processing" },
                 { slug: "contracts/task-outsourcing" },
                 { slug: "contracts/factory-commands" },

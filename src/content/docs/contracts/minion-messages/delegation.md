@@ -104,9 +104,8 @@ starts them and numbers them, in a `reverse_delegate` task B does.
   `delegate` task needs none: each call and open carries its values.
 - **Core adds `stop_idle`** to both, as to a tunnel (a duration, never sent
   to the minion): core stops the task once nothing went through it that
-  long, `1h` by default for `delegate`, never for `reverse_delegate`. What
-  core holds of a task is in memory: after core starts again it counts
-  from then, and it finds the tasks that run within a minute, used or not.
+  long, `1h` by default for `delegate`, never for `reverse_delegate` (after a
+  core restart, the idle timer counts from the restart).
 - **No result, no place in B's max tasks**: the task's view is core's
   (what it carried, each session through it). Such a command names its
   `kinds`, never `bind-call`: a page runs no task between calls.
@@ -195,10 +194,9 @@ agentless kind's alone: never in this item.
   resent by core or B: a lost one is a lost transport message, which A's
   messages survive by their own rules ([Freshness and
   replay](../wire-format/#freshness-and-replay)).
-- **Numbers are never reused**, even across core starting again: each
-  time core loads a `delegate` task it numbers its calls and opens from a
-  base past every earlier one's, so B may keep what it answered for the
-  task's whole life.
+- **Numbers are never reused**, even across core restarts: core advances the
+  starting `n` above every earlier exchange of that `delegate` task, so B may
+  keep what it answered for the task's whole life.
 - **Frames go as they come.** A connection's frames may arrive out of
   order, or not at all, as messages do on every kind: each is a message
   whole, its items safe to take twice. `seq` puts a frame's pieces
@@ -400,12 +398,6 @@ delegate's pace. B's, by B's own kind:
   restarts leaves nothing behind; and core starting one on demand is core
   running an action. Two actions, by who starts, give each task numbers of
   one side, as a tunnel's streams are.
-- **Why a base for each load of a task.** What core holds of a delegate
-  task is in memory, and a delegate keeps what it answered by `n` for the
-  task's life. Numbering each load of the task from a base past the last
-  one's (a counter on the task, written once when core loads it) keeps
-  every `n` new without a write for each step, and keeps the first load's
-  numbers small on the wire.
 - **Why the control link's key numbers.** The steps are the control link's
   and the sync call's: the same keys for the same things keep a delegate's
   code a mirror of a channel's.

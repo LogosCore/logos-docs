@@ -42,8 +42,7 @@ the same direct reply-to mechanism, with the caller setting `reply_to`.
 
 ### Core request queue
 
-Core's server uses a single shared queue with competing consumers across core
-instances:
+Core consumes module requests from a single shared queue:
 
 ```
 logos.core.rpc
@@ -133,16 +132,8 @@ retried by its caller, or given up.
 ## Log streams
 
 A module publishes [live log batches](../module-logs/) to `logos.module.logs`
-with routing key = the stream id core chose. For each stream core binds one
-queue:
-
-```
-logos.core.logs.<stream id>
-```
-
-exclusive, auto-delete, capped at 200 messages with the oldest dropped first
-(`x-max-length`, `x-overflow: drop-head`), so a slow viewer can never make the
-broker hold more than that. Batches are transient.
+with routing key = the stream id core chose. Batches are transient: when no
+viewer is watching that stream id, the broker drops them.
 
 ## Events: publish/subscribe
 
@@ -177,18 +168,11 @@ modules publish no events of their own.
   node name) has none of the queues either: core's is back when core declares
   it, and modules' requests come back unrouted until then.
 - **Dead-letter**: `logos.core.rpc` names the dead-letter exchange `logos.dlx`
-  for what it does not take: requests core rejects (it cannot parse them, or
-  they have no `reply_to`) and requests that expire in the queue unread (a
-  module's request carries its call's deadline as its expiration, so they
-  expire while core is away). Core declares `logos.dlx` (fanout, durable) and
-  a durable queue of the same name behind it, which keeps the newest 10000,
-  and declares both again whenever it reconnects to the broker. Core reads
-  that queue and logs each dead letter with its reason and the queue it died
-  in: a rejected request as a warning, with its envelope's type, correlation
-  id and instance, or the start of a body that is no envelope (never an
-  envelope's payload); an expired one at debug level.
-  Module request queues have none: a request that cannot be delivered is
-  returned to core (mandatory) or expires.
+  for requests core rejects (unparseable, or missing `reply_to`) and requests
+  that expire in the queue unread (a module's request carries its call's
+  deadline as its expiration, so they expire while core is away). Module request
+  queues have none: a request that cannot be delivered is returned to core
+  (mandatory) or expires.
 - **Per-queue ACLs** (planned, not yet enforced): today core and every module
   share one broker account. The plan restricts a module instance to consuming
   its own RPC queue and publishing only to its reply, event and log exchanges.
@@ -203,8 +187,6 @@ modules publish no events of their own.
 | Core → module routing | default exchange, routing key = the queue name | `logos.channel.rpc.http-1` |
 | Module queue binding key | `<instance>` on `logos.<module-type>.rpc` | `http-1` |
 | Log exchange | `logos.module.logs` (routing key = stream id) | `logos.module.logs` |
-| Core log stream queue | `logos.core.logs.<stream id>` | `logos.core.logs.5f0e9c2a-…` |
 | Event exchange | `logos.events` | `logos.events` |
 | Event routing key | `<module-type>.<instance>.<event>` | `channel.http-1.registered` |
 | Dead-letter exchange | `logos.dlx` (fanout) | `logos.dlx` |
-| Dead-letter queue | `logos.dlx`, read by core | `logos.dlx` |

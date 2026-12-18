@@ -273,7 +273,7 @@ Two ways to search, from the same bar in the tab's header:
 
 ## API
 
-GraphQL (`registry_browser.graphql`), for any member of the operation (actions
+GraphQL, for any member of the operation (actions
 take an operator, as tasks do). Each is asked for by a session, and answers for
 its machine:
 
@@ -327,9 +327,8 @@ and params (including `user` when acting on an `HKCU` scope).
 - **Why inline value data is capped at 16 KiB.** Nearly every registry value is
   a number, a path or a short byte blob that operators expect to read inline in
   a `regedit`-style table without queuing a second task per value. A 16 KiB cap
-  per value bounds wire messages and MongoDB documents when a key holds an
-  oversized `REG_BINARY` blob, while `size` and `truncated` tell the operator
-  the full value is larger.
+  per value bounds wire messages when a key holds an oversized `REG_BINARY`
+  blob, while `size` and `truncated` tell the operator the full value is larger.
 - **Why `set_reg_value` uses a `structured` `reg_value` param.** Registry
   values range from strings and string lists to unsigned 64-bit `QWORD`s
   (above JavaScript's `2^53 - 1` safe integer limit) and raw bytes. Checking

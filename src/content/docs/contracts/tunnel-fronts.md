@@ -33,36 +33,20 @@ minion's.
   minion's host for whoever reaches it. The deployment's firewall lets the
   operators' addresses through, or `OPERATIONAL_BIND` keeps the ports on the
   core host.
-- **One core instance.** The listeners live in core's process, as its
-  persistent connections do ([One core
-  instance](../../architecture/#one-core-instance)): scaling out pins a
-  port to the instance that holds it.
-- **Kept, and opened again.** Core keeps which port serves which task
-  (`operational_ports`: the port, its front, operation, session, task, who
-  opened it and when, the task's `max_streams`, `timeout` and bandwidth
-  cap, a forward's destination (a host and a port, or a path), its source
-  address and TLS, whether its SOCKS takes UDP and BIND, a terminal's
-  program, args and size, how many streams it opened, and the
-  stream numbers it took, a thousand at a time: one write for a thousand
-  streams, and a number never used twice, a restart's neither, as a
-  restart goes on past the last thousand). A restart opens again the ports
-  of tasks still running; one that does not open ends its task, as Stop does. Streams do
-  not outlive a restart: their clients' connections close, and the minion's
-  sockets for them close when it next says anything of them (core answers
-  `tunnel_close` 3).
+- **Kept across restarts.** Core remembers which port serves which running
+  task and its settings, and ensures stream numbers are never reused across a
+  restart. A restart reopens the ports of tasks still running; one that
+  cannot reopen ends its task, as Stop does. Streams do not outlive a
+  restart: their clients' connections close, and the minion's sockets for
+  them close when it next says anything of them (core answers `tunnel_close` 3).
 - **Which port.** A tunnel whose `port` is 0 gets one its session took
   before: the one it last took for the same use (the same front and, for a
   forward or a desktop, the same destination; for a terminal, the same
   program), then the last for the same front, then the last for any. A
   session with none of those free gets one of the **least heated** ports at
-  random: the ports taken the fewest times, every operation's tunnels
-  counted, so tunnels spread over the range rather than coming back to its
-  first ports. Core keeps each session's uses (`operational_port_uses`: the
-  port, the front, the destination or program, how many times, the first
-  and the last), which go with their operation, and each port's heat
-  (`operational_port_heat`: how many times it was taken, and the last),
-  which holds nothing of an operation and stays. A port named is taken as
-  asked, and counted the same.
+  random: the ports taken the fewest times across all operations, so tunnels
+  spread over the range rather than coming back to its first ports. A port
+  named explicitly is taken as asked, and counted the same.
 - **Who.** An operator of the operation opens and closes them, through the
   task; every member sees which are open, and the operation's **Ports**
   lists them.
@@ -133,10 +117,10 @@ changes for it.
 ### A desktop's settings
 
 How a session draws its desktop is picked as it opens, in the web app's
-Open desktop form, each time at the defaults: core defines the settings
-by front (`pkg/desktops`), GraphQL `minionDesktopSettings(front)` serves
-them as fields, the [socket](#the-desktops-socket) takes the values
-picked (`settings`), and core checks them and gives guacd their params.
+Open desktop form, each time at the defaults: GraphQL
+`minionDesktopSettings(front)` serves the settings by front as fields, the
+[socket](#the-desktops-socket) takes the values picked (`settings`), and core
+checks them and gives guacd their params.
 Reconnect opens another session with the settings the last one had;
 nothing remembers them past it. A native client on the raw port has its
 own.
@@ -180,70 +164,32 @@ A param with a value that guacd does not ask for (its `args`) refuses the
 desktop, `0x0100`, naming it: guacd would leave it out, and the session
 open as though it were not set. Core's guacd is
 [logos-guacd](../../core-infrastructure/#guacd--desktops), guacamole-server
-with patches of its own (`logos-core/deploy/guacd/patches`): a
-`workstation-name` for RDP, NTLM's, which FreeRDP 3 takes
-(`FreeRDP_SspiClientHostname`) where it would give the host's name;
-`os-major-type` and `os-minor-type`, which guacd otherwise sends as 0;
-the `timezone` read in again once guacd sets it; and an RDP connection
-still opening abandoned as its last user leaves (FreeRDP's abort), rather
-than logging in for no one, and failed rather than tried again without a
-login when that user left at the login form. Another guacd opens no RDP
-desktop, each of them sending a workstation name.
-A password typed is no setting: guacd asks for it (`required`), and the
-answer goes to guacd alone.
+patched to support RDP `workstation-name`, `os-major-type` and
+`os-minor-type`, `timezone` reload, `suspend-frame-acks`, and clean abort when
+the viewer leaves before login completes. Another guacd opens no RDP desktop,
+since every RDP desktop sends a workstation name. A password typed interactively
+is no setting: guacd asks for it (`required`), and the answer goes to guacd alone.
 
 ### The desktop's socket
 
 `GET /api/v1/minion-tasks/{id}/desktop?width=&height=&dpi=&settings=`, a
 WebSocket with the subprotocol `guacamole`, for an operator of the task's
-operation; its origin is checked as the GraphQL socket's. It speaks
-Guacamole's own protocol with the web app's Guacamole client (its
-WebSocket tunnel), the client and guacd the same release:
+operation; its origin is checked as the GraphQL socket's. Core opens the
+session in guacd with the validated [settings](#a-desktops-settings), the
+task's operational port and resolved credential, and relays Guacamole
+protocol instructions between the browser and guacd while recording the
+session ([Recordings](#recordings)).
 
-1. Core sends the tunnel's id (the internal instruction `0.,36.<uuid>;`).
-2. Core opens the session in guacd, as Guacamole's own web application
-   does: `select` the protocol, guacd's `args`, then the display's `size`
-   (a fixed screen's, RDP's by default, else the web app's pane in device
-   pixels, with its DPI), `audio` and `video` (none), `image` (PNG, JPEG,
-   WebP), the operator's `name` (no `timezone`: the browser's is not
-   sent), and `connect` with guacd's version and each argument
-   guacd asked for: the [settings](#a-desktops-settings)' params (`settings`,
-   a JSON object of the front's, each left out at its default), then what
-   no setting changes: the server, core's port for the task, the login, the
-   credential's, and RDP's computer names that no setting gives (its
-   `workstation-name` and `client-name`, as `client_name` says). guacd has
-   10 seconds to be `ready`: core says why it is not before the web app's
-   Guacamole tunnel gives up waiting for a word (15 seconds), which core
-   sends none of meanwhile.
-3. Once guacd is `ready`, core relays the session: guacd's instructions
-   to the web app as they come, whole ones to a message (core's own, a
-   ping's answer, go between them, and the web app's Guacamole tunnel
-   parses its messages as one stream), the web app's instructions to
-   guacd, but for its tunnel's own (opcode empty): a ping, which core
-   answers. It records the session as it relays it
-   ([Recordings](#recordings)). The session ends as either side ends it,
-   and as either is gone: a web app that says nothing for a minute (its
-   client pings every half second), or takes nothing for 10 seconds; guacd
-   that takes nothing for 10 seconds, or says nothing for 15 (it sends a
-   `nop` where it wrote nothing for 5 seconds: its keep-alive).
-
-A desktop core or guacd does not open sends an `error` instruction (its
-message and Guacamole status code: `0x0207` guacd not reached, `0x0204` the
-task's tunnel not open, `0x0300` a setting refused, each by its key,
-`0x0100` a param guacd does not take,
-`0x0303` its login unusable, `0x0200` core could not read the task's port
-or its login, guacd's own) and
-closes the socket with the code as the reason, as Guacamole's tunnel reads
-it. So does a session core ends: `0x0308` the web app silent, `0x0300` a
-message from it not Guacamole's, `0x0202` guacd taking nothing or silent.
-One guacd ends closes the socket with no reason (guacd's own `error` comes
-first where it says why); a web app that takes nothing is not told: its
-socket closes.
+A desktop core or guacd does not open sends an `error` instruction with a
+Guacamole status code (`0x0207` guacd not reached, `0x0204` the task's tunnel
+not open, `0x0300` a setting refused, `0x0100` a param guacd does not take,
+`0x0303` its login unusable, `0x0200` internal read error) and closes the
+socket.
 
 ## Recordings
 
 Core records each desktop the web app opens, and each terminal session,
-as it relays them (`pkg/recordings`), one recording each:
+as it relays them, one recording each:
 
 - **A desktop's**, from the moment core asks guacd for the session:
   guacd's instructions as the web app got them, what the desktop showed
@@ -276,47 +222,21 @@ as it relays them (`pkg/recordings`), one recording each:
   that does not start fails its recording, why in `msg`, as the terminal
   said it.
 - **Kept as it goes**, in core's recordings bucket
-  (`DESKTOP_RECORDING_BUCKET`, `desktop-recordings`: named when desktops
-  alone were recorded), in parts (`parts/<recording>/<n>`, from 0): one
-  every 5 seconds, or at 4 MiB. A core that stops loses what it had not
-  kept, its last seconds at most. A part the store does not take is tried
-  again at the head of the next; past 32 MiB held, what comes is dropped,
-  whole instructions or events at a time, and counted (`lost`): the
-  recording plays past them.
+  (`DESKTOP_RECORDING_BUCKET`, `desktop-recordings`), flushed every few
+  seconds so a restart loses at most the last few seconds.
 - **A desktop's becomes a video** once it ended, where core has an
   encoder ([guacenc](../../core-infrastructure/#guacenc--recording-videos-optional)):
-  H.264 in MP4 (`video/<recording>.mp4`), drawn by `guacenc` at the
-  desktop's size, a tenth to a fiftieth of its parts' bytes. Its keys are
-  kept beside it first (`keys/<recording>.json`: guacd's first `sync`, and
-  each `key` instruction's keysym, pressed and timestamp), then its parts
-  are deleted. Core converts one at a time, the oldest first, those made
-  before it had an encoder too. An encoder that does not answer is asked
-  again later, the pauses growing; one that fails a recording 5 times
-  leaves it as it was, its parts kept and played as before. Without an
-  encoder none is converted. A terminal's is not: it is small already.
-- **Its record** (`desktop_recordings`, named likewise): its number in the
-  task, from 1; its `format` (`guac`, a desktop's; `asciicast`, a
-  terminal's); who opened it and when (an operator's id and name; none for
-  a raw terminal client) and its `client` as the task's streams say it
-  (`web: <user>`, or the client's address); a terminal's `stream`; the
-  settings a desktop opened with, as the web app sent them; its size (a
-  desktop's display in pixels, a terminal's columns and rows); its parts
-  and their bytes; how long it plays (a desktop's from guacd's first frame
-  to its last, a terminal's to its last event); and its state:
-  `RECORDING`, `SAVED` once it ended, or `FAILED`, not opened (nothing
-  recorded). How it ended (`end`): `closed` (the web app closed the
-  desktop or the terminal, or a raw client left), `desktop` (guacd ended
-  it: the server's end, or an error, its message in `msg`), `process`
-  (the terminal's process ended: its exit in `msg`, `exit 0`),
-  `task_ended` (the task was stopped), `reset` (the minion lost the
-  terminal's stream), `core_stopped` (core stopped while it recorded: a
-  sweep each minute ends a recording whose core has not written its record
-  for 2 minutes, as far as its parts go) or `not_opened` (why, in `msg`).
-  A desktop's video (`video`): `CONVERTING`, `CONVERTED` (its bytes,
-  `video_size`) or `FAILED` (why, in `video_error`); none until it is
-  converted.
-  The task counts its recordings (`MinionTask.recordings`), and its live
-  updates say it as one starts, ends or is deleted.
+  H.264 in MP4, drawn by `guacenc` at the desktop's size (with its keystroke
+  timeline preserved alongside it). Without an encoder none is converted. A
+  terminal's is not converted: it is small already.
+- **Metadata and state**: each recording tracks its number in the task (from
+  1), `format` (`guac` or `asciicast`), operator and `client` (`web: <user>` or
+  client address), terminal `stream`, desktop settings and dimensions,
+  duration, state (`RECORDING`, `SAVED`, or `FAILED`), how it ended (`closed`,
+  `desktop`, `process`, `task_ended`, `reset`, `core_stopped`, or
+  `not_opened`), and video conversion state (`CONVERTING`, `CONVERTED`, or
+  `FAILED`). The task counts its recordings (`MinionTask.recordings`), updating
+  live as one starts, ends or is deleted.
 - **Read** by anyone of the operation, viewers too: GraphQL
   `recordings(taskId, last, before)`, a task's, the latest first;
   `operationRecordings(operationId, sessionId, front, since, last,
@@ -339,12 +259,12 @@ as it relays them (`pkg/recordings`), one recording each:
   them, downloads one's file and plays one, what was typed beside it, line
   by line, each line playing from where it began. A desktop's plays in
   Guacamole's player as it is read, or, converted, as a video in the
-  browser's own player, its keys read as Guacamole's player reads them. A terminal's plays in xterm.js, as the
-  Terminal tab draws one, at its sizes: pauses past 2 seconds are skipped
+  browser's own player, its keys read as Guacamole's player reads them. A terminal's plays in the
+  terminal player at its recorded sizes: pauses past 2 seconds are skipped
   unless turned off, at 1× to 16×, its keys named (`<Up>`, `<Ctrl+C>`). Its
   output also downloads as text (`terminal-<task>-<number>.txt`): the
   lines the terminal showed, scrollback and all, wrapped lines joined,
-  without colours, made in the browser by xterm.js. A full-screen
+  without colours. A full-screen
   program's screens (an editor, `top`) are not in it, they are drawn on the
   terminal's other screen; what the shell wrote around them is.
 
@@ -374,16 +294,3 @@ inherent, not settings.
 it carries any forward's TCP streams, and knows nothing of RDP or VNC: a
 new desktop protocol, or a setting, is core's and guacd's work alone, as
 every front is.
-
-**Core records a desktop, not guacd.** guacd can record a session itself,
-but into files on its own disk: core would need to share a volume with it,
-which a chart that runs guacd as a Deployment of its own does not give.
-Core relays every byte of a desktop anyway, and writes what guacd would,
-in guacd's format: the same player plays it, and the parts go to the
-object store core keeps the minions' files in.
-
-**Parts, never joined.** An object in the store is written whole, and a
-recording grows for hours: parts of a few seconds keep what a core that
-stops loses small, and read one after another they are the recording, so
-nothing joins them, and no join is left half done by a core that
-stopped.

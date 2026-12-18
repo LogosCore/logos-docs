@@ -80,7 +80,7 @@ sequenceDiagram
 
 - **Core's handling is its own.** A request that times out at the channel,
   or a socket that closes, does not cut short what core does with a
-  message (2 minutes at most).
+  message.
 - **A message sent again is the minion's.** Core knows a message by the
   minion's own message id, sealed inside it, never by `Logos-Message-Id`,
   which only names the request in logs. A message seen again gets the reply

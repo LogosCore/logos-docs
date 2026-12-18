@@ -146,10 +146,9 @@ schema](../minion-build/#commands):
    returns to `COMPOSING`), the task takes its place in the minion's max tasks.
 6. **Each end**, a subtask's or its own op's (done, failed, cancelled or
    refused), core gives the factory in a call (`ended`), with what it
-   returned (holding the call briefly while a `done` task's received file
-   finishes joining, so `end.files` is whole), and the factory's answer decides
-   what comes next. A **timer** a decision set calls the factory too (`timer`),
-   when nothing ended first.
+   returned (including `end.files` once any received files are complete), and
+   the factory's answer decides what comes next. A **timer** a decision set
+   calls the factory too (`timer`), when nothing ended first.
 7. **The finish** ends the task: core stops what is under way, and once it
    has ended, the task ends as the finish says, `ok` or not, with a
    `message` or an `err`. A command with no op of its own finishes with its
@@ -162,9 +161,6 @@ schema](../minion-build/#commands):
   skips it: the minion never hears of the task.
 - **One call at a time**: core never calls the factory about one task while
   a call about it waits. Ends that come meanwhile wait their turn, in order.
-  Of several core instances, one makes a task's calls at a time: it claims
-  the task while a call is out, as one claims a queued build while it offers
-  it.
 - **Calls are numbered** (`seq`, from 1). A call sent again, its answer
   lost, gets an answer again; core takes the first answer to a `seq` alone,
   so nothing is queued twice.

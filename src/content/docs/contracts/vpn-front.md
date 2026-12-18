@@ -262,11 +262,10 @@ says where core's client is).
 
 ## Core's side
 
-- **A client is the task's while connected**, in core's memory as its
-  streams are: its operator, machine, system and version, the address it
-  came from and when, its routes and those it left out, its streams counted
-  and its bytes each way. Its streams say `vpn: alice@kali` as their client,
-  as a web terminal's say `web: alice`.
+- **A client is the task's while connected**: its operator, machine, system
+  and version, the address it came from and when, its routes and those it left
+  out, its streams counted and its bytes each way. Its streams say
+  `vpn: alice@kali` as their client, as a web terminal's say `web: alice`.
 - **Checked as it goes**: the operator's role at each hello and every
   minute; each stream's address against the routes; `max_streams` and the
   cap over all of the task's streams, every client's together.
@@ -275,12 +274,12 @@ says where core's client is).
   client's streams on both legs. A client whose link dropped is kept 2
   minutes, its streams open, then ended.
 - **A restart** drops the links, and a client connects again within its 2
-  minutes, with its key (core keeps which instance took it). Streams do not
-  outlive a restart: the client's are answered `no such stream` (close
-  reason 3), their connections reset, and the routes stay.
-- **Keys** (`vpn_keys`): each one's id and the hash of its secret, as API
-  keys are kept; its task, operation and operator; when it was made and when
-  it lapses; the instance that took it. They go with their task.
+  minutes, with its key. Streams do not outlive a restart: the client's are
+  answered `no such stream` (close reason 3), their connections reset, and the
+  routes stay.
+- **Keys**: bound to a task, operation, and operator, single-use (reusable only
+  by the client instance that claimed it across a reconnect), expiring after 10
+  minutes if unused, and revoked when the task ends.
 
 ## The minion's side
 
@@ -378,13 +377,9 @@ tunnel_datagram = {     ; of an icmp stream
   which the VPN tab links, or a VPN key's holder (the installer's
   `Authorization: Bearer lgv_…`); the installers at `GET
   /api/v1/vpn/install.sh` and `install.ps1`, for anyone. A hello of another
-  link version is refused (4001), saying where core's is. Core's image
-  carries the release `core/vpn-client.version` names
-  (`scripts/fetch-vpn-clients.sh` at the image's build: every binary
-  checked against the release's `SHA256SUMS`, kept beside them, all six
-  and both installers required, or the build fails); the dev image fetches
-  the same into `/opt/vpn-clients`. A new `logos-vpn` release is that one line. In
-  the release chain it goes after the protocol, before core.
+  link version is refused (4001), saying where core's is. Core's image bundles
+  all six release binaries and both installers, verified against the release's
+  `SHA256SUMS`.
 
 ## Limits
 

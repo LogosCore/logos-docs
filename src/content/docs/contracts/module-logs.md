@@ -47,7 +47,6 @@ sequenceDiagram
 |---|---|
 | Core → module | `mgmt.logs.start` / `mgmt.logs.stop` on the module's management queue, like every [management operation](../module-management/#transport) |
 | Module → core | `LogBatch` JSON messages published to the **`logos.module.logs`** exchange (direct, durable), routing key = **stream id**, transient (not persisted) |
-| Core side | one queue per stream, `logos.core.logs.<stream id>`: exclusive, auto-delete, at most 200 batches (`x-max-length`, oldest dropped first) |
 
 Batches are plain JSON, not wrapped in the RPC envelope: they are a stream, not
 requests. A batch no queue is bound for (the viewer is gone) is dropped by the
@@ -145,8 +144,7 @@ as it is and never interpret key names.
 
 These are the Go SDK's defaults: the ring size, rate and flush interval can be
 changed (`WithRingSize`, `WithRate`, `WithFlushInterval`), and the attr limits
-are the SDK's slog handler's. Core checks none of them. It keeps at most 64
-events per viewer.
+are the SDK's slog handler's. Core checks none of them.
 
 ## Module obligations
 

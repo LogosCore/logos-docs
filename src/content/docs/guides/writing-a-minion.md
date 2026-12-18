@@ -187,17 +187,17 @@ the sealed frame. A minion needs three things of it:
 
 The channel says nothing to a minion about why: every failure looks the
 same, so whoever probes it learns nothing. The reason is in the channel's
-log, in core's log (its `minionsync` logger), or in a sealed `err` only the
-minion can open. In the dev stack, the channel's container's log
+log, in core's log, or in a sealed `err` only the
+minion can open. In the dev stack, inspect the channel container's log
 (`docker logs <container>`) and core's (`docker logs logos-core-dev`).
 
 | What happens | Where it shows | Why |
 |---|---|---|
-| Every message gets the channel's failure answer | Channel: core answered 403 | The channel instance is not registered with core, is blocked, or declares no minion connection schema. |
-| Every message gets the channel's failure answer | Channel: core answered 422. Core: "minion message under an unknown id" | Core knows no build, temporary id or session by that id: a build id core never made (a minion built from a test request), a deleted build, a temporary id past the 10 minutes after its hello, a session core forgot. |
-| Every message gets the channel's failure answer | Channel: 422. Core: "minion message does not open" | The frame does not open: the keys of another id (the build's after staging, say), the wrong direction byte, a tag not computed over the id, bad padding. |
-| Every message gets the channel's failure answer | Channel: 422. Core: "minion message is not CBOR" or "minion message head" | Not CBOR in the protocol's subset (an indefinite length, a tag, a key twice, invalid UTF-8), over 768 KiB, `v` not 3, both or neither of `id` and `re`, an id not 16 bytes, more than 256 items. |
-| A message sent again gets the channel's failure answer | Channel: core answered 409. Core: "minion message replayed, refused" | Its `id` was seen and its reply is no longer kept (10 minutes, 64 KiB at most): send the items in a new message. |
+| Every message gets the channel's failure answer | Channel: core answered 403 | The channel instance is not registered with core, is blocked, missing its link secret, or declares no minion connection schema. |
+| Every message gets the channel's failure answer | Channel: core answered 422 (unknown id in core's log) | Core knows no build, temporary id or session by that id: a build id core never made (a minion built from a test request), a deleted build, a temporary id past the 10 minutes after its hello, a session core forgot. |
+| Every message gets the channel's failure answer | Channel: core answered 422 (decryption failure in core's log) | The frame does not open: the keys of another id (the build's after staging, say), the wrong direction byte, a tag not computed over the id, bad padding. |
+| Every message gets the channel's failure answer | Channel: core answered 422 (malformed CBOR/header in core's log) | Not CBOR in the protocol's subset (an indefinite length, a tag, a key twice, invalid UTF-8), over 768 KiB, `v` not 3, both or neither of `id` and `re`, an id not 16 bytes, more than 256 items. |
+| A message sent again gets the channel's failure answer | Channel: core answered 409 | Its `id` was seen and its reply is no longer kept (10 minutes, 64 KiB at most): send the items in a new message. |
 | A failure, and core never saw the message | Channel: it could not read the message | The framing: the channel could not take the id and the frame out of its transport (too short, too large for it, not in its format). |
 | A failure | Channel: core unreachable | Core cannot be reached. The minion keeps its session and tries again. |
 | A sealed `err` `bad_message`, "under a build id the only item taken is one stage or one hello" | The minion's own log | Its first message carried more than one item. Under a temporary id: "the only item taken is one hello". |

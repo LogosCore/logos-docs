@@ -745,8 +745,8 @@ in `BuildSchema.metadata` (shared by all targets) and `BuildTarget.metadata`
   value (such as a per-build stager key or password) is operation data kept on
   the build's artifact record and masked in the UI with a reveal/copy control.
   Factories must never write it to logs, progress messages or the build log
-  ([Architecture Rules](../../contributing/architecture-rules/), 9), and core
-  excludes `secret` metadata values from `builds` full-text search indexing.
+  ([Architecture Rules](../../contributing/architecture-rules/), 9), and
+  `secret` metadata values are excluded from build search.
 
 #### Well-known traits and metadata contracts
 
@@ -803,8 +803,8 @@ creates **no minion of its own**:
 - **Sessions open under the inner minion build.** Executing a bundled artifact
   ultimately runs the inner minion, which stages or checks in under its own
   `build_id` and keys; core attributes the resulting session to that inner
-  minion build. Because a bundle build holds no keys in core, `minionsync` never
-  opens a session under a bundle's `build_id`.
+  minion build. A bundle build holds no keys and never opens a session under
+  its own `build_id`.
 
 #### Declaring `inputs` and `accepts`
 
@@ -908,7 +908,7 @@ When a slot declares `allow_files: true`, operators may supply either a succeede
 
 - **Metadata:** core validates `metadata` against `file_metadata[]` (filling defaults) and passes the resolved map in `BuildInputArtifact.metadata`, so the factory reads `in.Metadata` identically for builds and raw files.
 - **Platform:** raw files carry no core-verified platform; responsibility for declaring the platform rests with the operator. When `platform_from` names the slot and a raw file is bound, the build's `platform` dropdown unlocks (filtered to `target.platforms` ∩ `accepts.platforms`) and core copies that platform onto `BuildInputArtifact.platform`. On any other slot with `accepts.platforms` set, the operator picks a per-file `platform` matching `accepts.platforms`; when `accepts.platforms` is empty, `platform` defaults to `"any/any"`.
-- **Wire & storage:** core appends referenced `file_id`s to `Build.FileIDs` (preventing premature deletion), records `source: "file"` and `file_id` on `Build.Inputs`, and delivers `BuildInputArtifact` with `source: "file"`, `file_id`, `filename`, `size`, `sha256`, `media_type`, `platform`, `metadata`, and a signed `/api/factory/builds/{build}/files/{file}` download URL. `factory.Job.Inputs` and `ReadInput` handle both sources transparently.
+- **Wire delivery:** referenced files are kept for as long as the build refers to them, and core delivers `BuildInputArtifact` with `source: "file"`, `file_id`, `filename`, `size`, `sha256`, `media_type`, `platform`, `metadata`, and a signed `/api/factory/builds/{build}/files/{file}` download URL. `factory.Job.Inputs` and `ReadInput` handle both sources transparently.
 
 `accepts` matches against the candidate build's self-describing artifact
 ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata)):
@@ -947,7 +947,7 @@ only the artifact descriptor and `metadata` (never whether the upstream build's
 `kind` was `minion` or `bundle`), bundles chain arbitrarily without special
 cases — for example:
 
-`bob` (`shellcode`: `format: "bin"`, `windows/amd64`, `traits: ["pic"]`)
+`alpha` (`shellcode`: `format: "bin"`, `windows/amd64`, `traits: ["pic"]`)
 → `loader` (`pic-to-exe`: `format: "exe"`, `windows/amd64`, `traits: ["gui"]`)
 → `signer` (`authenticode`: `format: "exe"`, `windows/amd64`, `traits: ["gui", "signed"]`)
 → `archiver` (`zip-archive`: `format: "zip"`, `any/any`).
@@ -964,8 +964,8 @@ SeaweedFS and never change after upload. `accept` and `max_size` are checked
 when the file is used in a value, not at upload, so one file can serve several
 fields. Uploads are capped by a core setting (default 64 MiB).
 
-A file is kept while a build record refers to it; an upload nothing refers to is
-removed after a day. Deleting an operation deletes its files.
+A file is kept while a build refers to it; unused uploads are cleaned up
+automatically. Deleting an operation deletes its files.
 
 In a build request, a file value stays the file's id, and the request's
 `files` holds each file the values name, under its id, with what the factory
@@ -1182,8 +1182,8 @@ factory's check (`ValidateBuildRequest`):
   core fails it (`refused`), each one's reason in the error, on the last
   that refused it, with the request it refused;
 - when no instance takes it, the build stays `QUEUED`, and core offers it again
-  on its next pass, every 2 seconds. A build that times out so says why the
-  instances passed it over;
+  until an instance accepts it or it times out (saying why the instances passed
+  it over);
 - when no instance's schema makes its minion config, core fails it
   (`minion_config`);
 - a build **pinned** to an instance (the operator picked it; Auto is the
@@ -1203,9 +1203,7 @@ factory's check (`ValidateBuildRequest`):
 
 How many builds an instance runs at once is the factory's own setting, which
 operators change live, and a drained instance replies `busy` to every new build
-(see [Managing a factory](#managing-a-factory)). Several core instances share
-the queue: one claims a queued build while it offers it, so two never offer the
-same build at once.
+(see [Managing a factory](#managing-a-factory)).
 
 ### Operations
 
@@ -1481,12 +1479,10 @@ and when it failed:
 A failed result finishes the build at once, and so does a succeeded one whose
 artifact is larger than the `max_size` the instance was given
 (`artifact_too_large`): core deletes the upload unread. For any other
-succeeded result, core checks the stored artifact's size and SHA-256 against
-the result, in the background, before it marks the build `SUCCEEDED`, reading
-no more of it than the size reported. An artifact that is missing or differs
-fails the build with `artifact_mismatch`, and a differing one is deleted. When
-the store cannot be read, core keeps trying until an hour past the deadline,
-then fails the build the same way.
+succeeded result, core checks the uploaded artifact's size and SHA-256 against
+the result before it marks the build `SUCCEEDED`, reading no more of it than the
+size reported. An artifact that is missing or differs fails the build with
+`artifact_mismatch`, and a differing one is deleted.
 
 Reply `payload`: `{ "build_id": "…", "recorded": true }`. The factory sends the
 result again until it gets a reply or the deadline passes, and a repeated result
@@ -1510,7 +1506,7 @@ still arrives with `not_found`.
 | State | When |
 |---|---|
 | `QUEUED` | Core accepted the build and waits for a factory instance to take it. |
-| `BUILDING` | Offered to an instance, and taken by it. Core marks it before the offer: a factory reports as soon as it accepts, which can be before its reply arrives. An instance that does not take it puts it back to `QUEUED`. |
+| `BUILDING` | Offered to an instance, and taken by it. An instance that does not take it leaves it `QUEUED`. |
 | `SUCCEEDED` | The result arrived and the artifact checked out. The minion exists from now on. |
 | `FAILED` | The factory reported a failure, or core gave up on the build for one of [its own reasons](#error-codes). |
 | `CANCELLED` | An operator cancelled it, or its operation was deleted. |
@@ -1524,7 +1520,7 @@ A factory instance that stops cleanly cancels its running builds and reports
 them failed (`shutdown`) before it deregisters, waiting up to 10 seconds for
 the reports to go out. Core fails a build still running on an instance that is
 no longer registered (deregistered, declared dead or blocked) with
-`factory_lost`, on its next pass. A factory that crashes and is back under the
+`factory_lost`. A factory that crashes and is back under the
 same instance id before core declares it dead has lost its builds without core
 noticing: they fail at their deadline (`timeout`).
 
@@ -1554,8 +1550,7 @@ yet. Check artifact runs from the result to the end of the check.
 
 Core keeps a **build record** for every build: who started it, when and what
 for (its description), the factory kind, instance and version,
-`schema_version` and the schema that instance declared (kept once, however
-many builds name it), target, target `kind` (`minion` or `bundle`, *draft*),
+`schema_version` and the schema that instance declared, target, target `kind` (`minion` or `bundle`, *draft*),
 platform, values (`file` values as build file ids), any snapshotted
 [artifact `inputs`](#bundles-and-artifact-inputs) *(draft)*,
 its commands and connection settings as copied with the operators'
@@ -1595,21 +1590,20 @@ An artifact is kept until an operator deletes it (the build record stays,
 keeping the artifact's `filename`, `size`, `sha256`, `media_type`, `format`,
 `platform`, `traits` and `metadata`, with `deleted: true` in place
 of the bytes) or the operation is deleted, which deletes its builds, artifacts,
-build files and minions, and cancels its unfinished builds. Recording
-a succeeded result also indexes the artifact's `filename`, `format`, `traits`
-and non-`secret` `metadata` values into the build's search text.
+build files and minions, and cancels its unfinished builds. A succeeded build's
+artifact `filename`, `format`, `traits` and non-`secret` `metadata` values are
+also searchable in the builds list.
 
 *(Draft)* **Input lineage and deletion.** When a build with `inputs` is queued,
-core stores an immutable snapshot of each referenced source build alongside its
+it keeps an immutable snapshot of each referenced source build alongside its
 slot `key` (`build_id`, `description`, `factory`, `target`, `filename`, `size`,
 `sha256`, `format`, `platform` and `traits`). Both directions of the chain are
-exposed on a build record: **Built from** (`inputs`, ordered by slot) and
+exposed on a build: **Built from** (`inputs`, ordered by slot) and
 **Bundled into** (`bundledInto`, builds in the operation whose `inputs` name
 this build). Deleting an upstream build or its artifact bytes **never breaks or
-deletes downstream bundles** already built from it: each bundle owns its
-artifact in SeaweedFS, and its `inputs` snapshot keeps the upstream descriptor
-intact (`buildDeleted: true` once the upstream build record is gone, mirroring
-a session's `build_deleted` snapshot). **Build again** on a bundle pre-fills
+deletes downstream bundles** already built from it: each bundle owns its own
+artifact, and its `inputs` snapshot keeps the upstream descriptor intact
+(`buildDeleted: true` once the upstream build is gone). **Build again** on a bundle pre-fills
 its `inputs` with the same source builds, flagging any whose record or artifact
 bytes were deleted so the operator picks a replacement.
 
@@ -1629,10 +1623,9 @@ build is cancelled first, on its factory too. The build record, its artifact
 and the minion it made are removed for good; the operation's build files stay,
 and become deletable once no build refers to them. A minion of a deleted build
 that is already out can no longer open a new session: core no longer has its
-keys. Sessions that are already open keep running — each session snapshots its
-build's schema, commands, and fallback connections when it opens (or is
-claimed), so minion commands, composite commands, delegation, and connections
-keep working; only [factory commands](../factory-commands/) (which pass the
+keys. Sessions that are already open keep running — minion commands, composite
+commands, delegation, and connections keep working with the build settings the
+session opened with; only [factory commands](../factory-commands/) (which pass the
 build's request to the factory) are no longer offered once the build is gone.
 An artifact holds the minion's keys, so only operators download it,
 always as an attachment.
@@ -1735,10 +1728,8 @@ cancelled, and on its **Overview** once it succeeded; its **Connections**,
 **Commands**, **Targets** (for a build with a `bind` connection) and **JSON**
 are beside them. The JSON tab has two views: **Build**, what it takes to build
 it again, which pastes into a new build's JSON tab, and **Sent to factory**,
-the `factory.build` request core sent, exactly as it went: core keeps the
-payload's bytes when it offers the build (and drops them when that instance
-does not take it), and Download saves those bytes, to work on a factory away
-from core. Operators cancel a build there while it runs, edit its description,
+the `factory.build` request core sent, exactly as it went, with Download to save
+those bytes and test a factory away from core. Operators cancel a build there while it runs, edit its description,
 disable or allow new sessions from it, download or delete its artifact, **Build
 again**, and delete the build (or select rows in the table to delete builds in
 bulk). A factory's page under Modules shows what it builds: its targets,
@@ -1750,7 +1741,7 @@ for whoever writes a minion that reads them. The GraphQL types carry them too
 its builds' Overview (`BuildSchema.errorCodes`). A succeeded build's
 Overview also shows the artifact's `format`, `platform`, `traits` and grouped
 `metadata` (`secret` values masked), rendered from `BuildArtifact.metadataFields`
-(resolved from the build's stored `schema_id`, so historical builds keep their
+(resolved from the schema the build was made with, so historical builds keep their
 types and labels even when the factory upgrades or stops). *(Draft)* On any
 succeeded build with intact artifact bytes, **Bundle…** opens the build form
 filtered to targets across registered factories that have an `inputs` slot
@@ -1759,6 +1750,8 @@ whose `accepts` matches the artifact, pre-filling that slot (and locking
 **Connections**, **Commands** and **Targets** tabs and `allowNewSessions` toggle,
 show **Built from** and **Bundled into** lineage links on **Overview**, and can
 be filtered in **Builds** by `kind` (`MINION` or `BUNDLE`), `format` and `traits`.
+For chaining multiple build and bundle steps into a single reusable pipeline
+without storing intermediate bundle records, see [Build Recipes](../build-recipes/).
 
 The API is GraphQL: the queries `factoryKinds`, `buildFiles`, `builds` (paged,
 with the same search and filters), `build` (its `request` is the
@@ -1781,8 +1774,8 @@ downloads an artifact.
   commands or fixes params. The kind's latest schema for every session gave
   a minion params its code does not read, and took away commands it has;
   the most recent registration's for the latest swapped it with every
-  restart. A build's schema is kept once by a hash of it: a release's
-  builds share one.
+  restart. Keeping the schema the build was made with isolates running sessions
+  from later releases.
 - **An instance is offered what it can build.** An offer to an instance
   without a command the build has was refused, and the refusal failed the
   build while another instance could have built it. Core runs each
@@ -1832,12 +1825,6 @@ downloads an artifact.
   yet or not: numbers cost a schema nothing, a config can be made for any
   build through any channel, and a later reader by number (a target's values,
   a file) needs no new rule.
-- **A build is building before it is offered.** A factory accepts a build and
-  starts on it at once, reporting progress as it goes; its reply can reach core
-  after its first report. Core therefore records the build as building on an
-  instance before offering it there, and puts it back in the queue when the
-  instance is busy or does not answer, so no report finds the build not yet
-  its instance's.
 - **The SDK manages what it runs.** A factory's builds run inside
   factory-core, so only the SDK can count them, refuse new ones or change how
   many run at once. It serves that management itself, with the same keys on
@@ -1923,8 +1910,8 @@ downloads an artifact.
   offsets (`pic` → `entry_offset`) must use one key and type across factories.
   Binding standard keys to opt-in protocol traits, the way command `action`s
   bind standard params, gives both.
-- **`metadataFields` from the build's stored schema.** Resolving
-  `BuildArtifact.metadataFields` from the build's snapshotted `schema_id`
+- **`metadataFields` from the build's schema.** Resolving
+  `BuildArtifact.metadataFields` from the schema the build was made with
   rather than `factoryKinds` keeps `secret` masking, units, groups and formats
   intact for historical builds after a factory upgrades or deregisters.
 - **Explicit `kind: "bundle"` on targets, not a separate module type *(draft)*.**

@@ -91,9 +91,8 @@ A file core asked for, kept in core (a `download_file` task, or a
    the next chunk in each message, from where core's last ack said, and
    checks in again **at once** while it has a chunk to send.
 2. Core keeps each chunk in order and acks the new `next`.
-3. With the last chunk (and its `sha256`), core checks the file's size and
-   SHA-256 — a one-chunk file at once, a multi-chunk one joined in the
-   background: the file is kept, or failed with why. The minion ends the task
+3. With the last chunk (and its `sha256`), core verifies the file's size and
+   SHA-256: the file is kept, or failed with why. The minion ends the task
    with the
    [`file_download`](../../task-results-and-actions/#file_download) data (a
    picture: the [`screenshot`](../../task-results-and-actions/#screenshot) data) once core has every byte.
@@ -186,10 +185,9 @@ resumed from any offset is the minion reading from there again.
    ack may set `next` back (a download resumed from earlier), and the minion
    reads from there. Its chunk from 0 says `total`, `task` and `name` again,
    as any first chunk does.
-4. Core passes each chunk to the downloader through a small buffer (a few
-   chunks, shared by core's instances). When the buffer is full, or the
-   downloader goes away, core acks with `hold`; a downloader that goes
-   leaves none of its chunks in the buffer.
+4. Core passes each chunk to the downloader through a small bounded buffer.
+   When the buffer is full, or the downloader goes away, core acks with `hold`;
+   a downloader that leaves clears its buffered chunks.
 5. The last chunk carries `sha256` when the minion read the whole file in
    order once; a stream resumed from the middle may end without it. When the
    downloader has every byte, core acks `next` = `total`, and the minion ends
@@ -228,10 +226,9 @@ file](#core-sending-a-file), the minion pulling it, with three differences:
    the size nor the SHA-256 when the task goes out. The first chunk says
    `total` (which core learns from its uploader), `task` and `name`; an empty
    stream sends one chunk with no `data`, `total` 0 and `sha256` of `""`.
-2. Core passes the uploader's bytes through a small buffer (a few chunks,
-   shared by core's instances). It answers each ask with the bytes from
-   `next` the buffer has, as many as the reply has room for (512 KiB at
-   most, as any chunk), and drops what is before `next`. With
+2. Core passes the uploader's bytes through a small bounded buffer. It answers
+   each ask with the bytes from `next` the buffer has, as many as the reply has
+   room for (512 KiB at most, as any chunk), and drops what is before `next`. With
    nothing to send yet (no uploader, or the uploader behind), it answers
    `ack {xfer, next, hold: true}`, and the minion asks no more until an ack
    without `hold`. An ask from before what core still has (a minion that
@@ -303,16 +300,12 @@ file goes **at once**, a capped one goes as the cap allows:
 ## What core keeps
 
 - **Kept files** (a minion's downloads and screenshots, and task files for
-  uploads) live in
-  core's **minion files bucket** (`MINION_FILE_BUCKET`, `minion-files`),
-  apart from the wiki's and the builds'. A one-chunk file goes straight to its
-  kept object; while a multi-chunk file comes, core keeps each chunk as an
-  object of its own, so any core instance takes the next one, and joins them
-  at the end, a few files at a time. Files stay until their operation is
-  deleted.
-- Core reads a file's **type** from its first chunk, and again from the
-  whole once it is joined. Any member of the operation can download it from
-  `GET /api/v1/minion-files/{id}`, which answers byte ranges and names it as
+  uploads) live in core's **minion files bucket** (`MINION_FILE_BUCKET`,
+  `minion-files`), apart from the wiki's and the builds', and stay until their
+  operation is deleted.
+- Core detects a file's **type** from its bytes. Any member of the operation
+  can download it from `GET /api/v1/minion-files/{id}`, which answers byte
+  ranges and names it as
   the host did. It comes as an attachment; with `?preview=1` it comes inline,
   but only for the types the wiki shows inline (PDF, plain text, pictures,
   audio and video), with a sandbox CSP and `nosniff`, so nothing in it runs.
@@ -332,9 +325,8 @@ file goes **at once**, a capped one goes as the cap allows:
 - **A screenshot's thumbnail**, a JPEG fitted into 400 pixels a side, is
   kept beside its picture once the picture is, and goes with it:
   `GET /api/v1/minion-files/{id}?thumb=1` ([`screenshot`](../../task-results-and-actions/#screenshot)).
-- **Streams** pass through a few chunks at a time, buffered where every core
-  instance sees them, and nothing stays when they end. Their links are
-  signed and last a day at most.
+- **Streams** pass through a small bounded buffer in transit, and nothing
+  stays when they end. Their links are signed and last a day at most.
 
 | | |
 |---|---|
