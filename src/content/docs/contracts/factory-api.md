@@ -70,6 +70,7 @@ header:
 | `target`, `platform` | all | The build's target and platform (`windows/amd64`, `any/any`), from the build or the session's build snapshot. |
 | `os`, `arch` | all | What the session's minion reported in its [`hello`](../minion-messages/sessions/#hello) (`arch` absent when none was reported). |
 | `files`, `credentials` | `preprocess`, `command` | The input [task files](../task-results-and-actions/#task-files) (each with a signed `url`) and resolved [credentials](../credentials/#what-a-module-gets) named directly by `args`. |
+| `sidecars` | when the build produced any | The session's build [sidecars](../minion-build/#build-sidecars), keyed by sidecar slug, each `{ filename, size, sha256, media_type, url }` with a signed download `url` (requires no `api_scopes`; available even after the main artifact or build record was deleted). |
 | `upload_url` | all | Signed link (`PUT /api/factory/tasks/:task/files`) to stage files for this task's wire args or result. |
 | `api_token` | when effective `api_scopes` is non-empty | Short-lived bearer token (`lgf_…`) for `POST /api/v1/graphql`, the permitted `/api/v1/…` REST routes, and `GET /api/factory/tasks/:task/{session,build}`. Absent when the command declares no `api_scopes` or no scope is granted. |
 | `api_scopes` | with `api_token` | The effective [permission scopes](#permission-scopes) granted on `api_token` for this call (with `:write` expanded to include its matching `:read`). |
@@ -115,7 +116,8 @@ declares `preprocess`, `postprocess` or `composite`), on a command in
   `build:read` have no `:write` counterpart.
 - **Zero privilege by default.** A command that omits `api_scopes` gets no
   `api_token`. It still receives the call header above, any files and
-  credentials named in its own `args`, raw `out_url` / `data_url`, and
+  credentials named in its own `args`, any [build sidecars](../minion-build/#build-sidecars)
+  of the session's build, raw `out_url` / `data_url`, and
   `upload_url` for its own task's files.
 - **Shown to operators.** The factory's page, the build form, `help` and
   command forms list a command's `api_scopes` so operators see before running
@@ -286,13 +288,14 @@ at two task-scoped endpoints authenticated by the same `Authorization: Bearer lg
   `factory_version`, `request`, `connection_descriptions`, `error_codes`,
   `credential_revs`, `codec`, `warnings`, `artifact` — including its
   [descriptor and `metadata`](../minion-build/#artifact-descriptor-and-metadata)
-  *(draft)* — `files`).
+  — `sidecars`, and `files`).
   - **When the build record was deleted**, `GET /api/factory/tasks/:task/build`
     still succeeds (`200`), returning `"build_deleted": true` alongside the
     fields snapshotted on the session (`build_id`, `target`, `platform`,
-    `schema_version`, `commands`, `compression`, `envelope`, `codec`);
+    `schema_version`, `commands`, `compression`, `envelope`, `codec`, and any
+    `sidecars` with fresh download links);
     `request`, `artifact` and `files` are omitted. A command that only needs
-    build metadata keeps working after build deletion; one that needs the
+    build metadata or sidecars keeps working after build deletion; one that needs the
     original `request` or `artifact` bytes checks `build_deleted` and fails
     cleanly.
 

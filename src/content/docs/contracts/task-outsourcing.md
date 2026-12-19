@@ -269,6 +269,7 @@ Request `payload`:
 | `own_op` | The task's own op: `not_run`, `out` or `ended`. Absent for a command with no `op`. |
 | `subtasks_under_way`, `subtasks_ended` | Its subtasks not ended yet (queued, sent, running, or waiting in the task), and those ended so far. |
 | `ctx` | As the factory's decisions left it, base64. Absent while there is none. |
+| `sidecars` | Any [build sidecars](../minion-build/#build-sidecars) of the session's build, by key, each `{filename, size, sha256, media_type, url}` with a signed link to fetch it whole. Absent when the build produced none. |
 | `upload_url` | Where the factory may put a file for the task ([Files](#files)). |
 | `api_token`, `api_scopes` | Present when the command declares [`api_scopes`](../factory-api/#declaring-api_scopes) and at least one scope is granted: a short-lived `lgf_…` bearer token for core's API in `operation_id`, and the effective scopes it grants. |
 | `end` | What ended, below. |

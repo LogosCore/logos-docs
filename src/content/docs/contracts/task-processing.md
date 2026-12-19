@@ -259,6 +259,7 @@ Request `payload`:
 | `os`, `arch` | What the session's minion reported in its [`hello`](../minion-messages/sessions/#hello) (`arch` absent when the minion did not report one). |
 | `files` | Every file `args` names, by id, each `{id, name, size, sha256, url}` with a signed link to fetch it whole. Absent when `args` names no file. |
 | `credentials` | Every credential `args` names, by id, with its secret values ([What a module gets](../credentials/#what-a-module-gets)). Absent when `args` names none. For this call alone: never logged, kept or echoed ([Trust](#trust)). |
+| `sidecars` | Any [build sidecars](../minion-build/#build-sidecars) of the session's build, by key, each `{filename, size, sha256, media_type, url}` with a signed link to fetch it whole. Absent when the build produced none. |
 | `upload_url` | Where the factory may `PUT` a file for the task ([Files and credentials](#files-and-credentials)). |
 | `api_token`, `api_scopes` | Present when the command declares [`api_scopes`](../factory-api/#declaring-api_scopes) and at least one scope is granted: a short-lived `lgf_…` bearer token for core's API in `operation_id`, and the effective scopes it grants. |
 
@@ -329,7 +330,7 @@ Request `payload`:
 
 | Field | Meaning |
 |---|---|
-| `task_id`, `operation_id`, `session_id`, `build_id`, `deadline`, `command`, `args`, `actor`, `target`, `platform`, `os`, `arch`, `upload_url`, `api_token`, `api_scopes` | As in `factory.preprocess` ([Factory API Access](../factory-api/)). |
+| `task_id`, `operation_id`, `session_id`, `build_id`, `deadline`, `command`, `args`, `actor`, `target`, `platform`, `os`, `arch`, `sidecars`, `upload_url`, `api_token`, `api_scopes` | As in `factory.preprocess` ([Factory API Access](../factory-api/)). |
 | `wire_args` | Present when `preprocess` changed the args or the command declares `wire_params`: the resolved args sent to the minion, by `wire_params` (or `params`) key. |
 | `ctx` | The bytes `factory.preprocess` left on the task, base64; absent when there are none. |
 | `result` | What the minion returned, below. |

@@ -178,6 +178,7 @@ Request `payload`:
 | `target`, `platform`, `os`, `arch` | The build's target and platform, and what the session's minion reported in its [`hello`](../minion-messages/sessions/#hello). |
 | `files` | The files the args name, by id: each its `id`, `name`, `size`, `sha256`, optional `media_type`, and a `url` to fetch it whole. |
 | `credentials` | The credentials the args name, by id, with their secrets ([Credentials](../credentials/)). |
+| `sidecars` | Any [build sidecars](../minion-build/#build-sidecars) of the session's build, by key, each `{filename, size, sha256, media_type, url}` with a signed link to fetch it whole. |
 | `upload_url` | Where the factory puts a file for the task: a `PUT` of the whole, as [a composite's code does](../task-outsourcing/#files). |
 | `api_token`, `api_scopes` | Present when the command declares [`api_scopes`](../factory-api/#declaring-api_scopes) and at least one scope is granted: a 5-minute rolling `lgf_…` bearer token (refreshed in `factory.command.output` replies) for `/api/v1/graphql`, REST, and `GET /api/factory/tasks/:task/{session,build}`. |
 
@@ -237,6 +238,7 @@ build metadata when the build record was deleted;
 | `codec` | What the factory declared of the layers it translates, for a codec of its own ([Codecs](../minion-messages/codecs/)). |
 | `warnings` | What its result warned of. |
 | `artifact` | What it produced: `filename`, `size`, `sha256`, `media_type`, `format`, `platform`, `traits` and `metadata` ([Artifact descriptor and metadata](../minion-build/#artifact-descriptor-and-metadata)), and a `url` to fetch it; `deleted` in place of the `url` once an operator removed its bytes. |
+| `sidecars` | Any [build sidecars](../minion-build/#build-sidecars) the build produced, by key, each `{filename, size, sha256, media_type, url}` with a fresh `url` (preserved even when the build record or `artifact` bytes were deleted). |
 | `files` | The build files its values name, by id, as the request names them, each with a new `url`. |
 
 #### Not given

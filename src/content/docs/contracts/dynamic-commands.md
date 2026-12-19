@@ -193,7 +193,16 @@ The call timeout is up to 10 minutes (`deadline`), matching
     "schema_version": 3,
     "factory_version": "0.12.0",
     "values": { "debug": false },
-    "artifact_metadata": { "loader_abi": 2, "symbol_seed": "9a1f04c2" }
+    "artifact_metadata": { "loader_abi": 2, "symbol_seed": "9a1f04c2" },
+    "sidecars": {
+      "link.map": {
+        "filename": "WinTelemetry.map",
+        "size": 418920,
+        "sha256": "9f2c41d0e5a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2",
+        "media_type": "text/plain",
+        "url": "/api/factory/builds/5b0c4f6e-…/sidecars/link.map?expires=1793025060&sig=…"
+      }
+    }
   },
   "upload_url": "/api/factory/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7/payload?expires=1793025060&sig=…",
   "actor": { "type": "user", "id": "f140266c-…", "name": "admin" }
@@ -209,7 +218,7 @@ The call timeout is up to 10 minutes (`deadline`), matching
 | `current_commands`, `current_ops` | The commands the minion currently reports having, by `id` (where known to the schema) and by `op`. |
 | `target`, `platform` | The session's build target and platform. |
 | `os`, `arch`, `hello_version`, `hello_x` | What the minion reported in its latest [`hello`](../minion-messages/sessions/#hello) (`os`, `arch`, optional `version`, optional `x`). |
-| `build` | Context from the build that produced the minion: `schema_version`, `factory_version`, non-file `values`, and any [`artifact_metadata`](../minion-build/#artifact-descriptor-and-metadata) the build reported. Available even if the build record or its artifact was later deleted. |
+| `build` | Context from the build that produced the minion: `schema_version`, `factory_version`, non-file `values`, any [`artifact_metadata`](../minion-build/#artifact-descriptor-and-metadata) the build reported, and any [`sidecars`](../minion-build/#build-sidecars) (each with a signed download `url` valid until `deadline + 1m`). Available even if the build record or its artifact was later deleted. |
 | `upload_url` | Signed HTTP `PUT` path on core (valid until a minute past `deadline`, capped at core's artifact size limit) where the factory uploads a payload larger than 16 KiB. |
 | `actor` | Who queued the `load` or `unload` task. |
 

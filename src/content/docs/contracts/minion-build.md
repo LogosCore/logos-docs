@@ -790,6 +790,56 @@ metadata keys and types so independent factories never diverge on field names:
 "Reserves `<key>` (`<type>`)" means declaring `<key>` is optional, but if the
 target's effective metadata declares `<key>`, it must have that `FieldType`.
 
+### Build sidecars
+
+While `artifact.metadata` carries small typed fields (up to 64 KiB JSON in all)
+for operator cards, search, and bundle matching, a build may also produce larger
+or binary **companion files** that belong alongside the build rather than inside
+the deployed artifact — for example a linker `.map`, `.pdb` or DWARF symbols, a
+per-build string/symbol obfuscation table, or relocation data used later when
+enriching [`hello_response`](../hello-hook/), linking runtime modules in
+[`factory.commands.prepare`](../dynamic-commands/#factorycommandsprepare), or
+decoding crash and command output in
+[`factory.postprocess`](../task-processing/#factorypostprocess).
+
+A factory emits these as **build sidecars** (`0` to `16` per build,
+`protocol.MaxBuildSidecars`), without declaring them in `BuildSchema`:
+
+- **Keys and descriptors.** Each sidecar has a key matching
+  `^[a-z][a-z0-9_.-]{0,62}$` (for example `link.map`, `symbols`, `obf_table`),
+  unique within the build, and a descriptor `{ filename, size, sha256, media_type }`
+  following the same filename (`1..255` UTF-8 bytes, no path separators) and
+  lowercase hex `sha256` rules as `artifact`.
+- **Upload during `factory.build`.** Every `factory.build` request carries
+  `sidecars: { upload_url, max_size }`. Before sending `factory.build.result`,
+  the factory `PUT`s each sidecar to `sidecars.upload_url` with
+  `Logos-Sidecar-Key: <key>` and `Content-Length` (capped per file by
+  `sidecars.max_size`, core's `BUILD_ARTIFACT_MAX_SIZE`; a second `PUT` under
+  the same key replaces the first), then lists the final `sidecars` map in
+  [`factory.build.result`](#factorybuildresult). Any uploaded key omitted from
+  `result.sidecars`, or uploaded to a build that fails, is cancelled, or times
+  out, is discarded.
+- **Delivered by link to runtime hooks — no `api_scopes` required.** Whenever
+  core calls the factory for a session of the build — [`factory.hello`](../hello-hook/#factoryhello)
+  and [`factory.commands.prepare`](../dynamic-commands/#factorycommandsprepare)
+  (under `build.sidecars`), or [`factory.preprocess`, `factory.postprocess`,
+  `factory.compose` and `factory.command`](../factory-api/#unified-task-call-header)
+  (under `sidecars`) — core includes each sidecar's descriptor with a signed
+  download `url` (`GET /api/factory/builds/{build}/sidecars/{key}?expires=…&sig=…`,
+  valid until a minute past the call's `deadline`, or refreshed via
+  [`build:read`](../factory-api/#reading-the-session-and-its-build)). Zero
+  sidecar bytes travel over RabbitMQ.
+- **Visible to operators.** When a succeeded build has sidecars, Build Details
+  shows a **Sidecars** tab listing each sidecar's `key`, `filename`,
+  `media_type`, `size` and `sha256`, and operators can download any sidecar as
+  an attachment (`GET /api/v1/builds/{id}/sidecars/{key}`).
+- **Independent of artifact byte deletion.** Deleting a build's main artifact
+  bytes (**Delete artifact**) leaves its sidecars intact for both operators and
+  runtime hooks. Deleting the build record (**Delete build**) removes the build
+  from the UI; if open or persisted sessions of that build still exist, core
+  keeps the sidecars available to those sessions' runtime hooks until the last
+  session of the build (or the operation) is deleted.
+
 ### Bundles and artifact inputs
 
 A **bundle target** (`kind: "bundle"`) packages or transforms one or more
@@ -1286,6 +1336,7 @@ Request `payload`:
   "crypto": { "suite": "aes-256-cbc-hmac-sha256", "material": { "enc_key": "<base64, 32 bytes>", "mac_key": "<base64, 32 bytes>" } },
   "error_codes": [{ "code": 3, "exit_code": 87 }, { "code": 4, "exit_code": 201 }],
   "artifact": { "upload_url": "/api/factory/builds/5b0c4f6e-…/artifact?expires=1793025060&sig=…", "max_size": 268435456 },
+  "sidecars": { "upload_url": "/api/factory/builds/5b0c4f6e-…/sidecars?expires=1793025060&sig=…", "max_size": 268435456 },
   "deadline": "2026-10-26T14:30:00Z",
   "actor": { "type": "user", "id": "f140266c-…", "name": "admin" }
 }
@@ -1312,6 +1363,7 @@ Request `payload`:
 | `minion_config` | `minion` targets only, for a factory that declares `minion_config`, and only then: the [minion config](#the-minion-config), this request's settings numbered, base64. What of it goes into the minion is the factory's to decide. |
 | `session_id` | `minion` targets only, for a build with a persisted session (only to a factory that declares `persisted_sessions`): the session the minion claims in its `hello`, a lowercase UUID; an existing session, or one core reserved with the build. The factory builds it in. |
 | `artifact` | Where to upload the artifact: `upload_url`, a link (as a file's [`url`](#build-files)) to `PUT` it to, with its length (`Content-Length`; none: 411), valid until a minute past the deadline, and `max_size`, the largest artifact the factory may upload (a core setting, default 256 MiB). factory-core refuses to upload a larger one (`artifact_too_large`); core refuses one over the build's limit before reading a byte (413), and holds the factory to it by its result too: see [`factory.build.result`](#factorybuildresult). A second upload replaces the first. |
+| `sidecars` | Where to upload optional [build sidecars](#build-sidecars): `upload_url`, a signed link on core valid until a minute past the deadline (`PUT` with `Logos-Sidecar-Key: <key>` and `Content-Length`), and `max_size`, the per-sidecar byte limit (core's `BUILD_ARTIFACT_MAX_SIZE`, default 256 MiB). Up to 16 sidecars per build; a second upload for the same key replaces the first. |
 | `deadline` | When core stops waiting: the build timeout after the offer. |
 | `actor` | Who started the build, for the factory's own logs. |
 
@@ -1346,6 +1398,7 @@ credentials and inputs — no connections, commands, keys or minion config:
     }
   },
   "artifact": { "upload_url": "/api/factory/builds/9d4e2b9b-…/artifact?expires=1793025060&sig=…", "max_size": 268435456 },
+  "sidecars": { "upload_url": "/api/factory/builds/9d4e2b9b-…/sidecars?expires=1793025060&sig=…", "max_size": 268435456 },
   "deadline": "2026-10-26T14:30:00Z",
   "actor": { "type": "user", "id": "f140266c-…", "name": "admin" }
 }
@@ -1467,6 +1520,13 @@ Request `payload` when the build succeeded:
     "sha256": "28afe4a10a4a7d593623dcd1eee11f519b056d2bfdda4c7b0bd7a57fc3a5fc8b",
     "media_type": "application/vnd.microsoft.portable-executable"
   },
+  "sidecars": {
+    "link.map": {
+      "filename": "WinTelemetry.map", "size": 418920,
+      "sha256": "9f2c41d0e5a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2",
+      "media_type": "text/plain"
+    }
+  },
   "warnings": ["debug build: strings are not obfuscated"],
   "log": "…"
 }
@@ -1483,10 +1543,15 @@ and when it failed:
 }
 ```
 
-- The artifact is uploaded to `artifact.upload_url` before the result is sent.
+- The artifact is uploaded to `artifact.upload_url` before the result is sent,
+  and any [build sidecars](#build-sidecars) to `sidecars.upload_url`
+  with `Logos-Sidecar-Key`.
 - `artifact` may also carry `format`, `platform`, `traits` and
   `metadata` ([Artifact descriptor and metadata](#artifact-descriptor-and-metadata),
   `metadata` up to 64 KiB), checked against the build's target and platform.
+- `sidecars` (optional) maps up to 16 sidecar keys
+  (`^[a-z][a-z0-9_.-]{0,62}$`) to `{ filename, size, sha256, media_type }`
+  descriptors for companion files uploaded during the build.
 - What the minion can do is no part of the result: it is the request's
   `commands`, which the factory built in, or it failed the build.
 - `warnings` and `log` (the build output, its last 64 KiB) are shown with the
@@ -1497,17 +1562,20 @@ and when it failed:
   `^[a-z0-9][a-z0-9_.-]{0,62}$`. factory-core reports some
   [codes of its own](../../guides/writing-a-factory/#results-and-failures).
 - Limits: up to 32 warnings, each, like `error.message`, at most 1,000 bytes;
-  the log at most 64 KiB; the artifact's `filename` a plain file name (no
-  path) of 1 to 255 bytes; `sha256` 64 lowercase hex digits. Core refuses a
-  result outside them (`validation_failed`).
+  the log at most 64 KiB; `artifact`'s and each sidecar's `filename` a plain
+  file name (no path) of 1 to 255 bytes; `sha256` 64 lowercase hex digits; up
+  to 16 sidecars. Core refuses a result outside them (`validation_failed`).
 
 A failed result finishes the build at once, and so does a succeeded one whose
 artifact is larger than the `max_size` the instance was given
-(`artifact_too_large`): core deletes the upload unread. For any other
-succeeded result, core checks the uploaded artifact's size and SHA-256 against
-the result before it marks the build `SUCCEEDED`, reading no more of it than the
+(`artifact_too_large`) or that reports a sidecar over `sidecars.max_size`
+(`sidecar_too_large`): core deletes the uploads unread. For any other
+succeeded result, core checks the uploaded artifact's (and every reported
+sidecar's) size and SHA-256 against
+the result before it marks the build `SUCCEEDED`, reading no more of each than the
 size reported. An artifact that is missing or differs fails the build with
-`artifact_mismatch`, and a differing one is deleted.
+`artifact_mismatch` (a missing or differing sidecar, with `sidecar_mismatch`),
+and any differing or unreported uploads are deleted.
 
 Reply `payload`: `{ "build_id": "…", "recorded": true }`. The factory sends the
 result again until it gets a reply or the deadline passes, and a repeated result
@@ -1614,7 +1682,8 @@ an identity.
 An artifact is kept until an operator deletes it (the build record stays,
 keeping the artifact's `filename`, `size`, `sha256`, `media_type`, `format`,
 `platform`, `traits` and `metadata`, with `deleted: true` in place
-of the bytes) or the operation is deleted, which deletes its builds, artifacts,
+of the bytes, while any [build sidecars](#build-sidecars) stay intact) or the
+operation is deleted, which deletes its builds, artifacts, sidecars,
 build files and minions, and cancels its unfinished builds. A succeeded build's
 artifact `filename`, `format`, `traits` and non-`secret` `metadata` values are
 also searchable in the builds list.
@@ -1661,8 +1730,8 @@ always as an attachment.
 
 | Who | Can |
 |---|---|
-| Viewer of the operation | see its builds, build records, minions and build files |
-| Operator or admin of the operation | also upload build files and delete ones no build refers to, build, cancel builds, edit descriptions, turn new sessions on or off, download artifacts and delete them, delete builds (one or in bulk) |
+| Viewer of the operation | see its builds, build records (sidecar descriptors included), minions and build files |
+| Operator or admin of the operation | also upload build files and delete ones no build refers to, build, cancel builds, edit descriptions, turn new sessions on or off, download artifacts and sidecars, delete artifacts, delete builds (one or in bulk) |
 | Agent key | through [MCP](../../guides/agents-and-mcp/) alone, never GraphQL: as a viewer, read (and, with an operator's role, download artifacts); with a key that allows writes, as an operator, the rest: upload and delete unused build files, build (from an earlier build too), cancel, describe, turn new sessions on or off, delete builds and their artifacts |
 
 App admins can do everything in every regular operation. Builds, build files,
@@ -1723,6 +1792,8 @@ factory's codes:
 | `schema_changed` | No registered instance declares the build's schema version any more, and the factory kind's latest schema is another version. |
 | `artifact_too_large` | The result reports an artifact larger than the `max_size` the instance was given. The upload is deleted. |
 | `artifact_mismatch` | The artifact the result reports is not in the store, differs in size or SHA-256, or could not be read to check it until an hour past the deadline. |
+| `sidecar_too_large` | The result reports a [build sidecar](#build-sidecars) larger than `sidecars.max_size`. The uploads are deleted. |
+| `sidecar_mismatch` | A [build sidecar](#build-sidecars) the result reports is not in the store, differs in size or SHA-256, or could not be read to check it until an hour past the deadline. |
 | `minion_config` | The [minion config](#the-minion-config) the factory reads cannot be made as core offers the build: a channel of the build follows another connection schema version now, or its stored schema predates required numbers. |
 | `credentials` | A credential the build names was deleted or is no longer valid when core offers the build ([Credentials](../credentials/#what-core-checks)). |
 | `inputs` | An input build or build file the build names was deleted, its artifact bytes were deleted, or an upstream recipe step failed runtime `accepts` validation before an instance took the build. |
@@ -1735,8 +1806,8 @@ Core's settings for builds:
 |---|---|---|
 | `BUILD_TIMEOUT` | `30m` | The [build timeout](#build-states), queued and again building. |
 | `BUILD_FILE_MAX_SIZE` | 64 MiB | The largest [build file](#build-files) upload, at most 1 GiB. |
-| `BUILD_ARTIFACT_MAX_SIZE` | 256 MiB | The artifact's `max_size` in a build request, at most 1 GiB. A build keeps the one it was offered with. |
-| `BUILD_BUCKET` | `logos-builds` | The SeaweedFS bucket for build files and artifacts. |
+| `BUILD_ARTIFACT_MAX_SIZE` | 256 MiB | The artifact's and each [sidecar](#build-sidecars)'s `max_size` in a build request, at most 1 GiB. A build keeps the one it was offered with. |
+| `BUILD_BUCKET` | `logos-builds` | The SeaweedFS bucket for build files, artifacts and sidecars. |
 
 ## In the app and the API
 
@@ -1752,7 +1823,8 @@ required ones fixed in place, the build parameters in the factory's groups,
 and the connections; a JSON tab edits the same build as JSON. A build opens on
 its **Pipeline** while it is queued or running, or when it failed or was
 cancelled, and on its **Overview** once it succeeded; its **Connections**,
-**Commands**, **Targets** (for a build with a `bind` connection) and **JSON**
+**Commands**, **Sidecars** (when the build produced [sidecars](#build-sidecars)),
+**Targets** (for a build with a `bind` connection) and **JSON**
 are beside them. The JSON tab has two views: **Build**, what it takes to build
 it again, which pastes into a new build's JSON tab, and **Sent to factory**,
 the `factory.build` request core sent, exactly as it went, with Download to save
@@ -1794,8 +1866,9 @@ lists what it may name), `cancelBuild`, `updateBuildDescription`,
 `deleteBuildArtifact` and `deleteBuildFile`; and the subscription
 `buildChanged`. Bytes go over REST:
 `POST /api/v1/build-files` uploads a build file (multipart: `operationId` and
-`file`; 413 when it is too large), and `GET /api/v1/builds/{id}/artifact`
-downloads an artifact.
+`file`; 413 when it is too large), `GET /api/v1/builds/{id}/artifact`
+downloads an artifact, and `GET /api/v1/builds/{id}/sidecars/{key}`
+downloads a [build sidecar](#build-sidecars).
 
 ## Design notes
 
@@ -1972,3 +2045,13 @@ downloads an artifact.
   prune intermediate build artifacts without orphaning downstream bundles'
   provenance, following the same snapshot pattern open sessions use when their
   build record is deleted.
+- **Sidecars by link, separate from `artifact.metadata`.** Small typed build
+  outputs (`entry_offset`, `exports`, `mutex`) belong in `artifact.metadata` so
+  forms, search and bundle `accepts` can inspect them directly. Linker maps,
+  debug symbol files and obfuscation dictionaries can be megabytes of text or
+  binary and have no input-form meaning: storing them as named sidecars keeps
+  the 64 KiB `metadata` budget and RabbitMQ messages lean ([Architecture
+  Rules](../../contributing/architecture-rules/), 10), lets operators inspect
+  and download them in their own tab, and keeps them available by signed HTTP
+  link to `factory.hello`, `factory.commands.prepare` and task hooks even after
+  an operator deletes the deployable artifact bytes.

@@ -151,7 +151,16 @@ session's factory module. An instance at capacity replies with error code
     "values": { "debug": false },
     "commands": ["sleep", "exit"],
     "command_loader": true,
-    "artifact_metadata": { "loader_abi": 2, "symbol_seed": "9a1f04c2" }
+    "artifact_metadata": { "loader_abi": 2, "symbol_seed": "9a1f04c2" },
+    "sidecars": {
+      "link.map": {
+        "filename": "WinTelemetry.map",
+        "size": 418920,
+        "sha256": "9f2c41d0e5a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2",
+        "media_type": "text/plain",
+        "url": "/api/factory/builds/5b0c4f6e-…/sidecars/link.map?expires=1793025065&sig=…"
+      }
+    }
   },
   "actor": { "type": "user", "id": "f140266c-…", "name": "alice" },
   "api_token": "lgf_eyJhbGciOi…",
@@ -171,7 +180,7 @@ session's factory module. An instance at capacity replies with error code
 | `conn` | The connection carrying this `hello`: its 1-based `place`, `channel`, connection `kind`, and effective `max_message` byte limit. |
 | `max_data_bytes` | Maximum raw byte length `data` may carry in the reply: at most `65536` (64 KiB), and reduced on small-message connections or custom [codecs](../minion-messages/codecs/) (`growth`, `overhead`) so the complete `hello_response` message fits within `conn.max_message`. |
 | `hello` | Normalised fields from the minion's [`hello`](../minion-messages/sessions/#hello) (`os` and `arch` always present; optional fields omitted when the minion did not report them). |
-| `build` | Snapshotted build context (`schema_version`, `factory_version`, non-file `values`, initial `commands`, `command_loader`, and `artifact_metadata`), available on `"claim"` and `"rehello"` even if the build record was later deleted. |
+| `build` | Snapshotted build context (`schema_version`, `factory_version`, non-file `values`, initial `commands`, `command_loader`, `artifact_metadata`, and optional [`sidecars`](../minion-build/#build-sidecars) — each with a signed download `url` valid until `deadline + 1m`, requiring no `api_scopes`), available on `"claim"` and `"rehello"` even if the build record or its main artifact was later deleted. |
 | `actor` | Who created the build (`type`, `id`, `name`, and optional `agent: { id, name }` when built through an [agent key](../../guides/agents-and-mcp/)). |
 | `api_token`, `api_scopes` | Present when effective `api_scopes` is non-empty: a short-lived `lgf_…` bearer token valid until `deadline + 1m` and its granted scopes ([API access in `factory.hello`](#api-access-in-factoryhello)). |
 

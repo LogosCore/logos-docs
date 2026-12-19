@@ -281,13 +281,15 @@ A factory whose minions can load or unload commands at runtime declares
 
 1. **At build time (`factory.build`)**, inspect `BuildRequest.CommandLoader`:
    when `true`, include the runtime command loader in the artifact (and record
-   any loader ABI version or relocation metadata in
-   [`artifact.metadata`](#the-artifact)); when `false`, omit the loader and
+   any small loader ABI version in [`artifact.metadata`](#the-artifact), or
+   upload larger linker maps / relocation tables with
+   [`job.UploadSidecar`](#build-sidecars)); when `false`, omit the loader and
    compile only `BuildRequest.Commands`.
 2. **Preparing modules (`factory.commands.prepare`)**, implement the command
    preparer for `action: "add"` (and `action: "remove"` when any command uses
    `remove_prepare: true`): check compatibility against `build` and `hello`
-   fields, compile or package the requested `ops`, and return the bytes inline
+   fields (fetching any [build sidecars](#build-sidecars) with `ReadSidecar` /
+   `DownloadSidecar`), compile or package the requested `ops`, and return the bytes inline
    (`payload`, up to 16 KiB) or `PUT` them to `upload_url`
    (`payload_uploaded: true`).
 3. **On the minion**, report the currently loaded `ops` in `hello` (key `20`)
@@ -299,11 +301,13 @@ A factory whose minions can load or unload commands at runtime declares
 A factory may declare `hello_hook` (`{ enabled, required, rehello, timeout, api_scopes }`)
 on its schema or on individual `minion` targets so core calls `factory.hello`
 when a minion opens a session, claims a persisted session, or (with
-`rehello: true`) sends a `rehello`. The handler inspects the minion's `hello`
-and the snapshotted `build` context, optionally reads or writes operation
-records using the call's `lgf_…` `api_token` (delegated from the build creator),
-and returns up to `max_data_bytes` of raw `data` bytes for core to attach as key
-`2` on `hello_response`.
+`rehello: true`) sends a `rehello`. The handler (`Config.HelloHook`) inspects
+the minion's `hello` and the snapshotted `build` context, reads any
+[build sidecars](#build-sidecars) (such as a `.map` or obfuscation table) via
+`call.ReadSidecar` / `call.DownloadSidecar` without needing `api_scopes`,
+optionally reads or writes operation records using the call's `lgf_…` `api_token`
+(delegated from the build creator), and returns up to `max_data_bytes` of raw
+`data` bytes for core to attach as key `2` on `hello_response`.
 
 ## The builder
 
@@ -389,6 +393,7 @@ func (b *builder) Build(ctx context.Context, job *factory.Job) (factory.Result, 
 | `Input(key)`, `Inputs(key)` | Resolve a single or multi-item [artifact input](../../contracts/minion-build/#bundles-and-artifact-inputs) slot from `Request.Inputs` and `Request.InputArtifacts`, returning `protocol.BuildInputArtifact` (descriptor, `metadata` and signed `url`) for both Logos builds (`source: "build"`) and user-provided build files (`source: "file"` when `allow_files: true`). |
 | `ReadInput`, `DownloadInput` | Stream an input artifact (build or file) from core into memory or to a path on disk, checking its `size` and `sha256` against `BuildInputArtifact`. |
 | `UploadArtifact` | Spool the artifact to a temporary file, refuse one over the request's `max_size` (`artifact_too_large`), and upload it to core with its length; its size and SHA-256 go into the result. A second upload replaces the first. |
+| `UploadSidecar` | Spool and upload an optional [build sidecar](../../contracts/minion-build/#build-sidecars) (`key`, `filename`, `mediaType`, `body`) to `sidecars.upload_url` with `Logos-Sidecar-Key`, refusing one over `sidecars.max_size` (`sidecar_too_large`) or more than 16 distinct keys (`invalid_result`), and include its descriptor in `factory.build.result`. |
 
 All `*factory.Job` methods are safe for concurrent use. `Build` must return when `ctx` ends: the build was cancelled, ran out of
 time, or the factory is stopping. Key material, secret values and files are
@@ -409,6 +414,25 @@ artifact's size and SHA-256 against the result before the build succeeds
 ([`factory.build.result`](../../contracts/minion-build/#factorybuildresult)).
 The artifact holds the minion's keys: core gives it to operators alone,
 always as an attachment.
+
+### Build sidecars
+
+When a build also produces companion files (a linker `.map`, `.pdb` / DWARF
+symbols, or an obfuscation dictionary) for operators or for later runtime hooks,
+`job.UploadSidecar(ctx, key, filename, mediaType, body)` uploads up to 16 named
+sidecars (`key` matching `^[a-z][a-z0-9_.-]{0,62}$`) alongside the artifact:
+
+```go
+if err := job.UploadSidecar(ctx, "link.map", "minion-"+req.BuildID[:8]+".map", "text/plain", bytes.NewReader(linkMap)); err != nil {
+    return factory.Result{}, err
+}
+```
+
+Later, `HelloCall`, `CommandsPrepareCall`, `PreprocessCall`, `PostprocessCall`,
+`ComposeCall` and `CommandTask` expose `Sidecar(key)`, `ReadSidecar(ctx, key)`
+and `DownloadSidecar(ctx, key, path)` (size and SHA-256 checked automatically),
+using the signed `url` core attaches to the call — no `api_scopes` declaration
+required.
 
 ### Results and failures
 
@@ -505,6 +529,7 @@ reports these codes itself (`factory.CodeBuildFailed`, `CodeNoArtifact`,
 | `build_failed` | The builder returned an error without a code. |
 | `no_artifact` | It returned without uploading an artifact. |
 | `artifact_too_large` | The artifact is over the request's `max_size`. |
+| `sidecar_too_large` | A [build sidecar](#build-sidecars) is over `sidecars.max_size`. |
 | `invalid_result` | The result broke the contract's limits; the message says how. |
 | `timeout` | The deadline passed during the build. |
 | `shutdown` | The factory stopped during the build. |
@@ -540,7 +565,7 @@ before the builder sees it:
 | `values`, `files`, `credentials` | Every field with a value or a default; the files and credentials they name. | The factory's choice. A file's bytes are the factory's to handle. |
 | `inputs`, `input_artifacts` | Input slot bindings (`key` → `[]id`) and each source build's or build file's artifact descriptor, `metadata` and signed download `url`. | Wrapped or transformed into the output artifact (`bundle` targets omit `crypto`, `connections`, `failover`, `commands`, `max_tasks`, `compression`, `session_id`, `error_codes`, `envelope` and `minion_config`). |
 | `minion_config` | For a schema that declares `minion_config`: the settings above, numbered ([below](#the-minion-config)). | The factory's choice. |
-| `artifact`, `deadline`, `actor` | Where the artifact goes and how large it may be, when core stops waiting, who built. | No. |
+| `artifact`, `sidecars`, `deadline`, `actor` | Where the artifact (and optional [build sidecars](#build-sidecars)) go and how large each may be, when core stops waiting, who built. | No. |
 
 The operators' notes (a build's description, its connections' descriptions)
 stay in core and never come in a request.
