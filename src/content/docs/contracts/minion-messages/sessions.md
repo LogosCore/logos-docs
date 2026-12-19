@@ -122,6 +122,8 @@ hello = {
                         ;   message to core to the reply that answers it,
                         ;   as the minion measured its latest; absent: it
                         ;   has none to say
+  ? 20: [* uint],       ; ops: the commands it has, by op in its build
+                        ;   schema (draft, Commands); absent: the build's
 }
 
 connection = {
@@ -221,6 +223,14 @@ text.
   without keeps the last. A session whose hellos never said one (a minion
   built before the field, a `bind-call` page) shows none: no row in its
   details, no line in the tooltip.
+- `ops` (draft, [Dynamic Commands](../../dynamic-commands/)) lists the
+  commands the minion currently holds, by `op` (`1` to `65535`, up to 256,
+  unique). When a hello carries the list — an empty list `[]` included, for a
+  bare loader built with no initial commands — core uses it for the session in
+  place of the build's `commands`. Without it, core takes the build's
+  commands. A rehello with `ops` replaces what the session kept; one without
+  keeps it. A [`command_update`](#commands) replaces it too, without a
+  rehello.
 - A factory's own fields go under `x`, so a key core adds later never
   collides with one of them. Nothing declares them: core keeps them with
   the session as they came, and the session's details list them by their
@@ -505,6 +515,43 @@ schedule with a `sleep_update`:
   list before, gets `bad_message`.
 - No move is recorded: the list changed, not the connection the minion
   uses. The moves recorded before keep the places they had then.
+
+## Commands
+
+:::caution[Draft]
+An agreed design, not built yet ([Dynamic Commands](../../dynamic-commands/)).
+:::
+
+A minion's active commands are the ones its `hello` says (`ops`, key `20`),
+else its build's `commands`. Whenever its loaded commands change — after an
+operator's [`load` or `unload`](../tasks-and-results/#adding-and-removing-commands)
+(`command_ctl`), or on the minion's own initiative (for example unloading an
+idle module on a timer) — the minion reports its full list of active `op`
+numbers again with a `command_update`:
+
+```cddl
+command_update = {
+  0: 33,                ; t: command_update (minion → core)
+  1: [* uint],          ; ops: the commands the minion has now, by op
+                        ;   (1 to 65535), up to 256, unique
+}
+```
+
+- **The minion is the source of truth.** Core never adds or removes a
+  session's commands on its own when a `load` or `unload` task ends: the
+  session's available commands, actions and op-less composites change when
+  `hello` or `command_update` says so.
+- It goes in **any message**, beside other items (typically in the same
+  message as the `result` of the `command_ctl` that changed them); core
+  answers nothing to it. A rehello with `ops` does the same.
+- **Validation.** Up to 256 entries, each `1` to `65535` and unique in the
+  list; a list outside those bounds or with a duplicate `op` gets
+  `bad_message`, and the session keeps the commands it had.
+- **Persisted sessions.** When a new process claims a [persisted
+  session](#persisted-sessions), its opening `hello` sets the session's
+  commands to what the new process actually holds (`hello.ops` when present,
+  else the claiming build's `commands`), clearing any commands that lived only
+  in the previous process's memory.
 
 ## Feedback
 

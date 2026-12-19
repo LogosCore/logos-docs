@@ -124,6 +124,7 @@ export default defineConfig({
               items: [
                 { slug: "contracts/minion-build" },
                 { slug: "contracts/build-recipes" },
+                { slug: "contracts/dynamic-commands" },
                 { slug: "contracts/task-processing" },
                 { slug: "contracts/task-outsourcing" },
                 { slug: "contracts/factory-commands" },

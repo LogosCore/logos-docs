@@ -19,8 +19,8 @@ API ([`factory.command`](#factorycommand)).
 
 | Commands | Who runs them | Which sessions have them |
 |---|---|---|
-| A build's [commands](../minion-build/#commands) | the minion (with optional factory [`preprocess` / `postprocess`](../task-processing/) or [`composite`](../task-outsourcing/) subtasks) | the sessions of the builds that picked them |
-| Core's own (`help`, `rehello`, `max_tasks`, `connect`, `disconnect`) | core | every session (`max_tasks`: when the factory schema declares `max_tasks`; `connect` and `disconnect`: `bind-persistent`) |
+| A build's [commands](../minion-build/#commands) | the minion (with optional factory [`preprocess` / `postprocess`](../task-processing/) or [`composite`](../task-outsourcing/) subtasks) | the sessions whose minions hold them (built in, or loaded with [Dynamic Commands](../dynamic-commands/)) |
+| Core's own (`help`, `rehello`, `max_tasks`, `connect`, `disconnect`, `load`, `unload`) | core | every session (`max_tasks`: when the factory schema declares `max_tasks`; `connect` and `disconnect`: `bind-persistent`; `load` and `unload`: when the build includes the command loader) |
 | Factory commands | the factory | every session of every build the factory made |
 
 ```mermaid

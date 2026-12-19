@@ -108,9 +108,10 @@ get_tasks = {
 - **Tasks sent before and not acked come first**, and count toward `max`: a
   minion whose reply with tasks was lost gets them again on its next
   `get_tasks`.
-- **Only tasks wait for `get_tasks`.** `cancel`, acks, chunks,
-  `stage_response` and `hello_response` come whenever core has them, so a
-  minion busy with a long task can still be told to stop it.
+- **Only tasks wait for `get_tasks`.** `cancel`, `command_ctl`, `max_tasks`,
+  acks, chunks, `stage_response` and `hello_response` come whenever core has
+  them, so a minion busy with a long task can still be told to stop it or
+  load/unload a command.
 - **One `get_tasks` per request.** A second is a `bad_message`.
 - **On a persistent connection** `get_tasks` is a standing allowance of
   unfinished tasks ([Connections](../../channel-core-connections/#get_tasks-on-a-persistent-connection)),
@@ -182,6 +183,56 @@ A minion may run its tasks side by side, their parts sharing each
 message's room; an `exit` that stops the tasks running beside it ends each
 cancelled, their ends sent before exit's.
 
+## Adding and removing commands
+
+:::caution[Draft]
+An agreed design, not built yet ([Dynamic Commands](../../dynamic-commands/)).
+:::
+
+On a session whose build includes the command loader (`command_loader`), an
+operator adds or removes minion commands live with core's `load` and `unload`
+commands (or the session's **Commands** view). Once any factory payload has
+been prepared ([`factory.commands.prepare`](../../dynamic-commands/#factorycommandsprepare)),
+core sends the instruction to the minion as a `command_ctl` item:
+
+```cddl
+command_ctl = {
+  0: 34,                ; t: command_ctl (core → minion)
+  1: task-id,           ; task: the load or unload task's id
+  2: 1 / 2,             ; action: 1 add (load), 2 remove (unload)
+  3: [+ uint],          ; ops: target commands by op (1 to 65535), unique
+  ? 4: bstr,            ; payload: factory bytes inline, when small and within
+                        ;   the connection's max_message
+  ? 5: file-offer,      ; file: pull transfer {xfer, name, size, sha256} when
+                        ;   the factory payload is sent in chunks
+}
+```
+
+- **Does not wait for `get_tasks`.** Core sends `command_ctl` after `cancel`
+  items and before `task` items, taking no slot in `max_tasks`, so commands
+  can be loaded or unloaded even when task slots are full or paused at `0`.
+- **Payload delivery.** `payload` (`4`) and `file` (`5`) are mutually
+  exclusive, and both are absent when no factory bytes are needed (for example
+  an `unload` without `remove_prepare`). When the factory returned bytes that
+  fit inline within the message's budget (16 KiB at most), core puts them in
+  `payload`; when larger (or over a connection with a small `max_message`),
+  core offers them in `file`, and the minion pulls them with `ack {xfer,
+  next}` and `chunk` exactly as [core sending a
+  file](../file-transfers/#core-sending-a-file).
+- **Acknowledging, resending and cancelling.** Keyed by `task` (`1`) like a
+  `task`: the minion acks receipt with `ack {tasks: [task]}` so core stops
+  resending `command_ctl`, remembers `task` for 24 hours so a duplicate never
+  applies twice, and honors `cancel {task}` while pulling chunks or applying
+  the operation.
+- **Applying and reporting.** Once the minion has the payload (verified
+  against `file`'s `size` and `sha256` when chunked), it loads or unloads the
+  requested `ops` and sends back:
+  1. [`command_update`](../sessions/#commands) (`t` 33) carrying its full active
+     `op` list as it stands now (the minion's word is what updates the
+     session's commands, even on a partial failure of a batch), and
+  2. `result` (`t` 10) for `task` with `done: true`, `ok` (`true` when every
+     requested op succeeded, `false` with `err` otherwise) and optional `out`.
+
 ## Tasks
 
 ```cddl
@@ -234,12 +285,13 @@ is in [Field Types](../../field-types/#types).
 - **A command that works over some kinds only** (its build schema's
   [`kinds`](../../minion-build/#commands)) is refused when queued on a
   session whose minion uses another kind: an operator switches it first.
-- `help`, `connect`, `disconnect` and `max_tasks` are core's own
-  commands: core runs them and they never go out
-  ([Commands](../../minion-build/#commands)). A core command still
-  running (a `connect` waiting for its dial, a `max_tasks` for the
-  minion's word) takes none of the minion's room: core counts only the
-  minion's tasks against its `get_tasks`.
+- `help`, `connect`, `disconnect`, `max_tasks`, `load` and `unload` are core's
+  own commands: core runs them and they never go out as `task` items
+  ([Commands](../../minion-build/#commands), [Adding and removing
+  commands](#adding-and-removing-commands)). A core command still running (a
+  `connect` waiting for its dial, a `max_tasks` for the minion's word, a
+  `load` or `unload` for its `command_ctl` result) takes none of the minion's
+  room: core counts only the minion's `task` items against its `get_tasks`.
 - A command with [`preprocess` or `postprocess`](../../task-processing/) (a
   draft) waits in core before dispatch (`PREPROCESSING`), taking none of the
   minion's room while its factory prepares its wire args and files, and after

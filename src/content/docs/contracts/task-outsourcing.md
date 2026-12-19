@@ -103,9 +103,11 @@ schema](../minion-build/#commands):
   required commands are: the factory builds those in. One with no op of its
   own builds nothing: a session gets those of the factory kind's **latest**
   schema (unless the build is pinned to a development instance, or already has
-  an op-bearing command with that `id`) whenever the build has every command it
-  uses, so adding, changing or removing an op-less composite reaches minions
-  already deployed without a new build or schema `version`.
+  an op-bearing command with that `id`) whenever the session's minion holds
+  every command it uses — built in or loaded dynamically ([Dynamic
+  Commands](../dynamic-commands/#composites-actions-and-active-tasks)) — so
+  adding, changing or removing an op-less composite reaches minions already
+  deployed without a new build or schema `version`.
 - **Changing a composite's code needs no new minion**: the code is the
   factory's, and composite commands keep working on open sessions even after
   their build record has been deleted (using the session's build snapshot).

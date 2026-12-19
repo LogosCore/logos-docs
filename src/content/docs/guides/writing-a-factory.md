@@ -269,6 +269,31 @@ can read the full session or build on demand and write parsed findings, wiki
 pages or task-board items directly to `/api/v1/graphql` and REST (using
 deterministic `Idempotency-Key` headers on retries).
 
+### Dynamic commands
+
+:::caution[Draft]
+An agreed design, not built yet ([Dynamic Commands](../../contracts/dynamic-commands/)).
+:::
+
+A factory whose minions can load or unload commands at runtime declares
+`dynamic_commands` (`{ add, remove, remove_prepare }`) on its schema, per
+`minion` target, and/or per command:
+
+1. **At build time (`factory.build`)**, inspect `BuildRequest.CommandLoader`:
+   when `true`, include the runtime command loader in the artifact (and record
+   any loader ABI version or relocation metadata in
+   [`artifact.metadata`](#the-artifact)); when `false`, omit the loader and
+   compile only `BuildRequest.Commands`.
+2. **Preparing modules (`factory.commands.prepare`)**, implement the command
+   preparer for `action: "add"` (and `action: "remove"` when any command uses
+   `remove_prepare: true`): check compatibility against `build` and `hello`
+   fields, compile or package the requested `ops`, and return the bytes inline
+   (`payload`, up to 16 KiB) or `PUT` them to `upload_url`
+   (`payload_uploaded: true`).
+3. **On the minion**, report the currently loaded `ops` in `hello` (key `20`)
+   and handle `command_ctl` (`t` 34: pulling `file` chunks when large),
+   answering with `command_update` (`t` 33) and the task's `result`.
+
 ## The builder
 
 A builder that compiles its minion, with the build's icon when it has one
@@ -574,6 +599,7 @@ has the items in full.
 | `error_codes` | Nothing | Exits with those codes when it cannot start ([Minion error codes](../../contracts/minion-build/#minion-error-codes)). |
 | `error_codes_per_build` | `error_codes`: the build's exit codes, unless the operator turned them off | Exits with the build's codes instead of the declared ones, but for the fixed ones: the factory builds them in ([Codes per build](../../contracts/minion-build/#codes-per-build)). |
 | `default_feedback_ignores` | Nothing (seeded onto new sessions when they open) | Nothing on the wire. Matching minion and `core.*` feedback codes are marked ignored by default for every new session of its builds, while remaining visible and removable per session ([Feedback](../../contracts/minion-messages/sessions/#feedback)). |
+| `dynamic_commands` (`add` / `remove`, draft) | `command_loader` in the build request (unless turned off); `command_ctl` (`t` 34) in live sessions | Includes the runtime loader when `command_loader` is `true`, reports its active `ops` in `hello` (key `20`), applies `command_ctl` (`add` / `remove`, pulling `chunk`s when `file` is offered), and answers with `command_update` (`t` 33) and `result` ([Dynamic Commands](../../contracts/dynamic-commands/)). |
 | A command with a `file` or `stream` param, or a file action | Tasks whose arg is a file offer | Moves files in `chunk`s with `ack`s ([File transfers](../../contracts/minion-messages/file-transfers/)). |
 | A command with the `tunnel` or `reverse_tunnel` action (`opens`) | Tasks, then tunnel items | Opens, relays and closes streams (items 21 to 28: [Tunnels](../../contracts/minion-messages/tunnels/)). |
 | A command with the `delegate` or `reverse_delegate` action (`serves`) | Tasks, then `delegate` items | Serves the channel kinds its command names for other minions ([Delegation](../../contracts/minion-messages/delegation/)). |

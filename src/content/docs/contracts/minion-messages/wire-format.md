@@ -76,13 +76,13 @@ core-message = {        ; core → minion
 }
 
 minion-item = stage / hello / sleep_update / conn_update / connection_update
-            / get_tasks / max_tasks
+            / command_update / get_tasks / max_tasks
             / feedback / identity / result / chunk / ack / err
             / tunnel / tunnel_reply / tunnel_data / tunnel_ack / tunnel_close
             / tunnel_datagram / tunnel_listen / tunnel_ctl / delegate / packed
             / media
-core-item   = stage_response / hello_response / rehello / task / cancel / max_tasks
-            / resume / poll / reack / chunk / ack / err
+core-item   = stage_response / hello_response / rehello / task / command_ctl
+            / cancel / max_tasks / resume / poll / reack / chunk / ack / err
             / tunnel / tunnel_reply / tunnel_data / tunnel_ack / tunnel_close
             / tunnel_datagram / tunnel_ctl / delegate / packed
 
@@ -391,6 +391,8 @@ given in its CDDL on the page that defines it.
 | | | 30 | [`packed`](#compression) |
 | | | 31 | [`connection_update`](../sessions/#refreshing-the-connections) |
 | | | 32 | [`media`](../media/#the-item) |
+| | | 33 | [`command_update`](../sessions/#commands) (draft) |
+| | | 34 | [`command_ctl`](../tasks-and-results/#adding-and-removing-commands) (draft) |
 
 **The message**: `v` 0, `id` 1, `re` 2, `items` 3, and core's `at` 4, as [above](#message).
 
@@ -428,6 +430,7 @@ keys](../sessions/#stage), and the data of each of core's
 | Compression algorithms (`alg`) | deflate 1 | [Compression](#compression) |
 | Media track kinds | `audio` 1, `video` 2 | [`media_stream`](../../task-results-and-actions/#media_stream) |
 | Media codecs | `mjpeg` 1, `h264` 2, `vp8` 3, `pcm_s16le` 4, `opus` 5 | [`media_stream`](../../task-results-and-actions/#media_stream) |
+| Command control actions (draft) | `add` 1, `remove` 2 | [`command_ctl`](../tasks-and-results/#adding-and-removing-commands) |
 
 A value a receiver does not know is taken and shown by its number (core
 reads an entry type it does not know as `other`).

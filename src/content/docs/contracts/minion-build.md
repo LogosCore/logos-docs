@@ -168,6 +168,7 @@ Declared in `module.register` under `build`:
 | `persisted_sessions` | Optional, `false` by default (refused on a pure-bundle schema). The minions can claim a persisted session: built with a `session_id`, they claim it in their `hello` (see [Persisted sessions](../minion-messages/sessions/#persisted-sessions)). Operators can build such a minion from a session only for a factory that says so. |
 | `minion_config` | Optional, `false` by default (refused on a pure-bundle schema). The factory wants each minion build's settings numbered, as a minion reads them: core sends a [minion config](#the-minion-config) with each minion build request (`minion_config`), numbered CBOR for the factory to use as it decides. Every minion schema numbers its channels, fields and connection parameters, so core can make one for any minion build. |
 | `default_feedback_ignores[]` | Optional (refused on a pure-bundle schema). Feedback codes (e.g. `core.restart`) that new sessions of the factory's minion builds ignore by default. Seeded into each session's ignore rules when the session opens (copy-on-create): ignored entries are still kept and shown dimmed, and operators can remove any seeded rule per session ([Feedback](../minion-messages/sessions/#feedback)). |
+| `dynamic_commands` | Optional (draft, refused on a pure-bundle schema; [Dynamic Commands](../dynamic-commands/)). `{ add, remove, remove_prepare }`: whether the factory's minions can load (`add`) and/or unload (`remove`) commands in live sessions by default, and whether `remove` calls `factory.commands.prepare` first (`remove_prepare`). Overridable per target and per command. |
 
 A target:
 
@@ -188,6 +189,7 @@ A target:
 | `opens[]` | Optional (`minion` targets only; refused on `bundle` targets). Narrows what this target's tunnel commands open (their `opens[]`), for a platform that has less: a Linux build has no named pipes. Empty: all of them. |
 | `crypto`, `envelope` | Optional (`minion` targets only; refused on `bundle` targets). Replace the schema's for this target's builds ([Codecs](../minion-messages/codecs/)): one factory may build a minion in a compiled language and one in a script. A target whose codec is not core's CBOR with core's suite connects through no [agentless](../agentless-channels/) kind: core refuses such a build. |
 | `default_feedback_ignores[]` | Optional (`minion` targets only; refused on `bundle` targets). Additional feedback codes ignored by default on new sessions of this target, merged with `BuildSchema.default_feedback_ignores[]`. |
+| `dynamic_commands` | Optional (draft, `minion` targets only; refused on `bundle` targets; [Dynamic Commands](../dynamic-commands/)). `{ add, remove, remove_prepare }`: overrides the schema's defaults for commands on this target. |
 
 - Core validates the schema at registration (structure, limits, defaults
   against their own specs) and refuses a registration whose schema is invalid
@@ -433,7 +435,7 @@ does when they build it: a minion built for one job carries nothing more.
 
 | Field | Meaning |
 |---|---|
-| `id` | Identifier, unique in the schema, `^[a-z][a-z0-9_-]{0,62}$`, and not `help`, `connect`, `disconnect` or `max_tasks`. Builds, core and operators name the command by it. |
+| `id` | Identifier, unique in the schema, `^[a-z][a-z0-9_-]{0,62}$`, and not `help`, `connect`, `disconnect`, `max_tasks`, `load` or `unload`. Builds, core and operators name the command by it. |
 | `op` | The command's number, unique in the schema, 1 to 65 535: what a [task](../minion-messages/tasks-and-results/#tasks) names it by on the wire. Optional (`0`) on a `composite` command with no op of its own ([Task Outsourcing](../task-outsourcing/)). |
 | `label`, `description` | Shown in the UI. |
 | `targets[]` | Optional. Narrows the command to these `minion` targets; empty means every `minion` target (`bundle` targets refused). |
@@ -452,6 +454,7 @@ does when they build it: a minion built for one job carries nothing more.
 | `preprocess`, `postprocess` | Optional ([Task Processing](../task-processing/)). `true`: the factory's code runs before the task goes to the minion (`factory.preprocess`), preparing its wire args and files, and/or after the minion's `done` part arrives (`factory.postprocess`), turning what the minion returned into the task's output, data and files. Not with `composite`, `opens` or `serves`. |
 | `wire_params[]` | Optional, with `preprocess` alone ([Task Processing](../task-processing/#declaring-preprocess-and-postprocess)). When what the operator fills in (`params`, which then carry no `num`) differs from what the minion reads on the wire: field specs numbered 1 to 65 535, one `file` at most, no `stream`. |
 | `api_scopes[]` | Optional, with `preprocess`, `postprocess` or `composite` alone (draft, [Factory API Access](../factory-api/#permission-scopes)). Permission tags (`session:read`, `build:read`, `hosts:write`, `credentials:write`, `hashes:write`, `wiki:write`, …) granting the factory's task calls a short-lived `api_token` (`lgf_…`) for core's API in the session's operation. |
+| `dynamic_commands` | Optional (draft, [Dynamic Commands](../dynamic-commands/)). `{ add, remove, remove_prepare }`: overrides the target's and schema's dynamic command policy for this command alone. Refused on an op-less `composite`; `remove: true` is refused on a `required` command, and `add: true` on a `legacy` command. |
 
 - A build's commands are the ones picked, the required ones of its target
   and platform and everything any picked `composite` command `uses`
@@ -463,8 +466,11 @@ does when they build it: a minion built for one job carries nothing more.
   `null`) gets the `default` and `required` ones of its target and
   platform (plus what any default composite uses); one that sends an empty list
   gets the required ones only.
-- The factory builds those in and no others: what the minion can do is its
-  build's `commands`. A factory that cannot build one in fails the build.
+- The factory builds those in and no others: what the minion starts with is its
+  build's `commands`. A factory that cannot build one in fails the build. When
+  the target supports [dynamic commands](../dynamic-commands/) and the build
+  keeps `command_loader` on, commands with `add: true` or `remove: true` can be
+  loaded or unloaded later in a live session.
 - `help` is core's own command, in every session's console: it lists the
   session's commands with how each is typed, or (`help <command>`) one
   command's params. Core answers it when it is queued and keeps it as a
@@ -479,8 +485,11 @@ does when they build it: a minion built for one job carries nothing more.
   whose build's factory declares `max_tasks` and whose minion said its
   limit: `max_tasks <max>` sets how many tasks the minion runs at once, as
   the session's Tasks do ([Max tasks](../minion-messages/tasks-and-results/#max-tasks)).
-  A schema that declares any of the four is refused
-  (`protocol.IsCoreCommand`), and factories do not implement them.
+  `load` and `unload` are core's too (draft, [Dynamic Commands](../dynamic-commands/)),
+  in the console of a session whose build includes the command loader: they
+  add and remove commands in the live session. A schema that declares any of
+  core's own commands is refused (`protocol.IsCoreCommand`), and factories do
+  not implement them.
 - A console line that starts with `/` (`/fx`, the prompt's effect) is
   **the console's own**, run in the browser for the operator typing it:
   never a task, so no minion and no session's history sees it, and no
@@ -1060,6 +1069,7 @@ JSON tab shows it as it went.
 | 8 | The compression the minion packs with, a packed item's `alg` (1, deflate); absent when off. |
 | 9 | The persisted session it claims, 16 bytes; absent for none. |
 | 10 | The build's values, by their fields' `num`. |
+| 11 | Command loader enabled (`true`, draft: [Dynamic Commands](../dynamic-commands/)); absent when off or unsupported. |
 
 A connection is `{1: channel, 2: version, 3: kind, 4: params, 5: values,
 6: failover, 7: max message}`: the channel's `num` in the factory's schema,
@@ -1281,7 +1291,8 @@ Request `payload`:
 | `values` | Every effective field of the target that has a value or a default. A `file` field holds the file's id. |
 | `inputs` | Present when the build supplies [artifact inputs](#bundles-and-artifact-inputs): map of input slot `key` to an ordered array of source `build_id` / `file_id` strings (length 1 when `multiple` is `false`, 1 to `max_items` when `multiple` is `true`). |
 | `input_artifacts` | Present with `inputs`: every source build or build file named in `inputs`, keyed by its `build_id` or `file_id`. Each entry holds `source` (`"build"` or `"file"`), `build_id` or `file_id`, `factory` and `target` (on build inputs), `filename` (with any per-input override applied), `size`, `sha256`, optional `media_type`, `format`, `platform`, optional `traits`, optional `metadata` (`secret` values included, for the build only), and `url`, a signed link on core valid until a minute past `deadline` from which the factory streams the bytes and verifies `size` and `sha256`. |
-| `commands` | `minion` targets only (omitted on `bundle` targets). The ids of the [commands](#commands) the minion is built with: those picked, the required ones of its target and platform among them, in the schema's order. The minion has these and no others. |
+| `commands` | `minion` targets only (omitted on `bundle` targets). The ids of the [commands](#commands) the minion is built with: those picked, the required ones of its target and platform among them, in the schema's order. The minion starts with these and no others. |
+| `command_loader` | `minion` targets only, when the target supports [dynamic commands](../dynamic-commands/) and the operator kept **Command loader** on (draft): `true` to build the runtime command loader into the minion; omitted when turned off or unsupported. |
 | `files` | The files the values name (connection parameter values included), by id, as in [Build files](#build-files). |
 | `credentials` | The [credentials](../credentials/#what-a-module-gets) the values (and, on `minion` targets, the connections' `values` and their endpoints' `params`) name, by id: each its `id`, `name`, `type` and the fields of its type that hold a value. Secret, as the values: for the build only. |
 | `connections` | `minion` targets only (omitted on `bundle` targets). The [connections](#connections), in the order the minion tries them: each one's settings as an endpoint [export](../minion-connection/#the-export) under `endpoint` (its `name`, channel kind, schema version, connection `kind`, and `params` with defaults filled in), its [connection parameter](#connection-parameters) `values`, defaults filled in, its own `failover` settings when it has any, and `max_message` when the connection kind caps it. |

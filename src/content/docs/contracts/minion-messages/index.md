@@ -151,6 +151,8 @@ everything as it comes, so operators never see the numbers.
 | 30 | `packed` | both | one item, deflated | [Wire format](wire-format/#compression) |
 | 31 | `connection_update` | minion | its connections changed: the whole list again | [Sessions](sessions/#refreshing-the-connections) |
 | 32 | `media` | minion | a frame of a media stream's track | [Media](media/) |
+| 33 | `command_update` | minion | its commands changed: the whole `op` list again (draft) | [Sessions](sessions/#commands) |
+| 34 | `command_ctl` | core | add or remove commands on the minion, with any factory payload (draft) | [Tasks and results](tasks-and-results/#adding-and-removing-commands) |
 
 ## Mechanics by connection kind
 
