@@ -201,7 +201,8 @@ in the host's folder hierarchy. Nothing is asked of a minion for it.
 ### HTTP and WebDAV
 
 Available to any member of the operation (viewers included), with a browser
-session or a personal API key (`lgs_…`, read-only keys included; closed to
+session, a local account's username and password (on WebDAV when local login is
+enabled), or a personal API key (`lgs_…`, read-only keys included; closed to
 `lga_…` agent keys):
 
 | Route | What |
@@ -213,9 +214,11 @@ session or a personal API key (`lgs_…`, read-only keys included; closed to
 The WebDAV routes answer `OPTIONS`, `PROPFIND`, `GET` and `HEAD`; write
 methods answer `405`. Opening a WebDAV folder URL in a signed-in browser
 renders an HTML directory index. Besides `Authorization: Bearer lgs_…`, the WebDAV
-routes accept HTTP `Basic` authentication with any username and a personal
-`lgs_…` API key as the password, so `rclone` and OS WebDAV clients (`webdavs://`
-in Dolphin, Finder, Explorer) work without custom headers:
+routes accept HTTP `Basic` authentication with either a local user's username
+and password (when local password login is enabled, under `/login`'s failed-login
+rate limit) or any username and a personal `lgs_…` API key as the password, so
+`rclone` and OS WebDAV clients (`webdavs://` in Dolphin, Finder, Explorer) work
+without custom headers:
 
 ```bash
 rclone copy \

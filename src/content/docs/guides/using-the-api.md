@@ -56,7 +56,7 @@ what each area offers through each.
 | Queries and mutations | `POST /api/v1/graphql` |
 | Subscriptions | `GET /api/v1/graphql/ws` (graphql-transport-ws; the key in the upgrade's `Authorization` header) |
 | Uploads, downloads, files, streams, sockets | the REST routes, listed with their parameters at `/swagger/index.html` |
-| Collected files over WebDAV ([File Browser](../../contracts/file-browser/#exporting-and-syncing-downloaded-files)) | `/api/v1/sessions/{id}/dav/` and `/api/v1/operations/{id}/dav/` (read-only; also accept the personal `lgs_` key as an HTTP `Basic` password) |
+| Collected files over WebDAV ([File Browser](../../contracts/file-browser/#exporting-and-syncing-downloaded-files)) | `/api/v1/sessions/{id}/dav/` and `/api/v1/operations/{id}/dav/` (read-only; also accept HTTP `Basic` with a personal `lgs_` key as password or a local username and password) |
 | The schema | GraphQL introspection: every type, field and argument, with what it does |
 
 ## Errors
