@@ -167,6 +167,7 @@ Declared in `module.register` under `build`:
 | `compression` | Optional (refused on a pure-bundle schema). The algorithms the minions inflate: `["deflate"]`, the one the protocol has. A build packs its messages with it unless the operator turns that off (`compression` in the request, Compress messages in the build form): core packs the items it sends the minion where that pays, and the minion may pack its own ([Compression](../minion-messages/wire-format/#compression)). Without it core packs nothing for its minions. |
 | `persisted_sessions` | Optional, `false` by default (refused on a pure-bundle schema). The minions can claim a persisted session: built with a `session_id`, they claim it in their `hello` (see [Persisted sessions](../minion-messages/sessions/#persisted-sessions)). Operators can build such a minion from a session only for a factory that says so. |
 | `minion_config` | Optional, `false` by default (refused on a pure-bundle schema). The factory wants each minion build's settings numbered, as a minion reads them: core sends a [minion config](#the-minion-config) with each minion build request (`minion_config`), numbered CBOR for the factory to use as it decides. Every minion schema numbers its channels, fields and connection parameters, so core can make one for any minion build. |
+| `default_feedback_ignores[]` | Optional (refused on a pure-bundle schema). Feedback codes (e.g. `core.restart`) that new sessions of the factory's minion builds ignore by default. Seeded into each session's ignore rules when the session opens (copy-on-create): ignored entries are still kept and shown dimmed, and operators can remove any seeded rule per session ([Feedback](../minion-messages/sessions/#feedback)). |
 
 A target:
 
@@ -186,6 +187,7 @@ A target:
 | `channels[]` | Optional (`minion` targets only; refused on `bundle` targets). Narrows the factory's `channels` for this target, to channel kinds, `versions` and connection `kinds` (names only) the factory lists. The connection parameters stay the factory's. |
 | `opens[]` | Optional (`minion` targets only; refused on `bundle` targets). Narrows what this target's tunnel commands open (their `opens[]`), for a platform that has less: a Linux build has no named pipes. Empty: all of them. |
 | `crypto`, `envelope` | Optional (`minion` targets only; refused on `bundle` targets). Replace the schema's for this target's builds ([Codecs](../minion-messages/codecs/)): one factory may build a minion in a compiled language and one in a script. A target whose codec is not core's CBOR with core's suite connects through no [agentless](../agentless-channels/) kind: core refuses such a build. |
+| `default_feedback_ignores[]` | Optional (`minion` targets only; refused on `bundle` targets). Additional feedback codes ignored by default on new sessions of this target, merged with `BuildSchema.default_feedback_ignores[]`. |
 
 - Core validates the schema at registration (structure, limits, defaults
   against their own specs) and refuses a registration whose schema is invalid
@@ -219,6 +221,11 @@ A target:
 - A command's `targets` name only `minion` targets of the schema, once each
   (naming a `bundle` target is refused, and an empty `targets` list
   means every `minion` target).
+- `default_feedback_ignores` entries are non-empty feedback codes
+  (`^[a-z0-9_.-]+$`, up to 64 bytes), unique in each list and up to 32 per
+  effective target (schema and target merged). They match by code only (no
+  free-text messages) and are snapshotted onto each build when queued, so
+  updating a factory's schema never changes rules on existing sessions.
 - Labels are up to 120 characters and descriptions up to 1,000, as in a
   management manifest.
 - The build schema belongs to the **factory kind** (`module_name`), and each
@@ -240,7 +247,7 @@ to 32 items in a `multiple` slot and 32 distinct input builds or files per build
 16 platforms per target, 1 to 16 channel kinds with 1 to 16 versions each (0 on
 a pure-bundle schema), 32 connection parameters per connection kind
 (`channels[].kinds[].fields`), 256 commands, 256 factory commands, 32 params
-per command or factory command.
+per command or factory command, 32 `default_feedback_ignores` per effective target.
 
 ### Connection parameters
 

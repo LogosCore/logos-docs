@@ -542,7 +542,8 @@ feedback = {
   counted and ignored as the minion's are, marked as core's, with codes
   that start `core.`. A restart, a new process claiming the persisted
   session, is info, `core.restart`, saying which process took over from
-  which.
+  which; a non-ephemeral machine ID change on a claim or hello is warning,
+  `core.machine_id_changed`.
 - **Operators ignore a kind of it, one session at a time**: an entry's
   code, or for an entry with no code its exact message. Ignored entries
   are kept and shown, dimmed, and flag nothing, whatever their level:
@@ -554,6 +555,15 @@ feedback = {
   marked as they come. A session holds 100 rules at most. So a warning
   that comes back for a problem no one can mend is ignored, rather than
   flagging the session again after every read.
+- **Factories can seed default ignore rules**: a factory's [build
+  schema](../../minion-build/#the-build-schema) may declare
+  `default_feedback_ignores` (at schema level and/or per `minion` target) as a
+  list of feedback codes (for example `core.restart` for short-lived or
+  stateless minions, or noisy factory diagnostics). When a new session opens,
+  those codes are copied into the session's ignore rules attributed to the
+  factory default. Operators can remove any seeded rule on a specific session
+  just like one they added themselves; changing the factory schema affects
+  new builds and sessions only, never existing sessions.
 - **An error or a warning marks the task it is about** in its list, unless
   ignored; info marks nothing.
 - **Operators see it** in the Sessions table, beside the session's number

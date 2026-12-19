@@ -573,6 +573,7 @@ has the items in full.
 | `minion_config` | `minion_config` | Nothing on the wire. A minion built with the bytes reads them by number. |
 | `error_codes` | Nothing | Exits with those codes when it cannot start ([Minion error codes](../../contracts/minion-build/#minion-error-codes)). |
 | `error_codes_per_build` | `error_codes`: the build's exit codes, unless the operator turned them off | Exits with the build's codes instead of the declared ones, but for the fixed ones: the factory builds them in ([Codes per build](../../contracts/minion-build/#codes-per-build)). |
+| `default_feedback_ignores` | Nothing (seeded onto new sessions when they open) | Nothing on the wire. Matching minion and `core.*` feedback codes are marked ignored by default for every new session of its builds, while remaining visible and removable per session ([Feedback](../../contracts/minion-messages/sessions/#feedback)). |
 | A command with a `file` or `stream` param, or a file action | Tasks whose arg is a file offer | Moves files in `chunk`s with `ack`s ([File transfers](../../contracts/minion-messages/file-transfers/)). |
 | A command with the `tunnel` or `reverse_tunnel` action (`opens`) | Tasks, then tunnel items | Opens, relays and closes streams (items 21 to 28: [Tunnels](../../contracts/minion-messages/tunnels/)). |
 | A command with the `delegate` or `reverse_delegate` action (`serves`) | Tasks, then `delegate` items | Serves the channel kinds its command names for other minions ([Delegation](../../contracts/minion-messages/delegation/)). |
