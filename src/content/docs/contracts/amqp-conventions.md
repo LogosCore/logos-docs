@@ -34,6 +34,7 @@ request queue; the *caller* is the RPC **client**.
 | Management and log tail (`mgmt.*`) | core | **module** — `logos.<module-type>.rpc.<instance>` |
 | Builds (`factory.build`, `.cancel`) | core | **factory** — `logos.factory.rpc.<instance>` |
 | Dynamic commands (`factory.commands.prepare`): [Dynamic Commands](../dynamic-commands/) | core | **factory** — `logos.factory.rpc.<instance>` |
+| Hello hook (`factory.hello`): [Hello Hook](../hello-hook/) | core | **factory** — `logos.factory.rpc.<instance>` |
 | Task processing (`factory.preprocess`, `.postprocess`): [Task Processing](../task-processing/) | core | **factory** — `logos.factory.rpc.<instance>` |
 | Composite commands (`factory.compose`): [Task Outsourcing](../task-outsourcing/) | core | **factory** — `logos.factory.rpc.<instance>` |
 | Factory commands (`factory.command`, `.cancel`): [Factory Commands](../factory-commands/) | core | **factory** — `logos.factory.rpc.<instance>` |

@@ -149,6 +149,8 @@ sleep = (
 hello_response = {
   0: 4,                 ; t: hello_response
   1: bstr .size 16,     ; sid: the session id, a UUIDv4, raw bytes
+  ? 2: bstr,            ; data: optional factory-defined bytes (Hello Hook),
+                        ;   up to 64 KiB
 }
 ```
 
@@ -158,15 +160,21 @@ hello_response = {
    ([`get_tasks`](../tasks-and-results/#asking-for-tasks)) in its first
    message under the session id.
 2. Core creates a **session**, gives it those keys, and records the host and
-   process. A temporary id serves one `hello`. A `hello` again under it
+   process. When the build's target declares a [`hello_hook`](../../hello-hook/),
+   core calls `factory.hello` to run any operation side effects and
+   collect optional `data` bytes for `hello_response`. A temporary id serves
+   one `hello`. A `hello` again under it
    within 10 minutes (its reply lost on the way) gets the same
-   `hello_response`, and no other session opens; after that it no longer
-   opens. One that opened no session (core failed while it was handled)
+   `hello_response` (`data` included), and no other session opens; after that
+   it no longer
+   opens. One that opened no session (core failed while it was handled, or a
+   `required: true` `hello_hook` failed closed)
    leaves the temporary id free for the `hello` again. Under the build id
    each `hello` opens a session: a minion that
    skips staging sends its `hello` again as the same message, which gets
    the reply it got.
-3. Core answers with `hello_response`: the **session id**. Every message after
+3. Core answers with `hello_response`: the **session id** (and any `data`
+   from `factory.hello`). Every message after
    that is sent under the session id and sealed with the session's keys, for
    as long as the process runs.
 
@@ -237,7 +245,9 @@ text.
   own keys.
 
 **A `hello` under the session id** (a *rehello*) replaces what core recorded
-of the host and process, and gets `hello_response` with the same session id.
+of the host and process, and gets `hello_response` with the same session id
+(and any `data` from [`factory.hello`](../../hello-hook/) when the target's
+`hello_hook` declares `rehello: true`).
 A minion may send one whenever they change.
 
 ```cddl

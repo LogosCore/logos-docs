@@ -294,6 +294,17 @@ A factory whose minions can load or unload commands at runtime declares
    and handle `command_ctl` (`t` 34: pulling `file` chunks when large),
    answering with `command_update` (`t` 33) and the task's `result`.
 
+### Hello hook
+
+A factory may declare `hello_hook` (`{ enabled, required, rehello, timeout, api_scopes }`)
+on its schema or on individual `minion` targets so core calls `factory.hello`
+when a minion opens a session, claims a persisted session, or (with
+`rehello: true`) sends a `rehello`. The handler inspects the minion's `hello`
+and the snapshotted `build` context, optionally reads or writes operation
+records using the call's `lgf_…` `api_token` (delegated from the build creator),
+and returns up to `max_data_bytes` of raw `data` bytes for core to attach as key
+`2` on `hello_response`.
+
 ## The builder
 
 A builder that compiles its minion, with the build's icon when it has one
@@ -600,6 +611,7 @@ has the items in full.
 | `error_codes_per_build` | `error_codes`: the build's exit codes, unless the operator turned them off | Exits with the build's codes instead of the declared ones, but for the fixed ones: the factory builds them in ([Codes per build](../../contracts/minion-build/#codes-per-build)). |
 | `default_feedback_ignores` | Nothing (seeded onto new sessions when they open) | Nothing on the wire. Matching minion and `core.*` feedback codes are marked ignored by default for every new session of its builds, while remaining visible and removable per session ([Feedback](../../contracts/minion-messages/sessions/#feedback)). |
 | `dynamic_commands` (`add` / `remove`, draft) | `command_loader` in the build request (unless turned off); `command_ctl` (`t` 34) in live sessions | Includes the runtime loader when `command_loader` is `true`, reports its active `ops` in `hello` (key `20`), applies `command_ctl` (`add` / `remove`, pulling `chunk`s when `file` is offered), and answers with `command_update` (`t` 33) and `result` ([Dynamic Commands](../../contracts/dynamic-commands/)). |
+| `hello_hook` | Optional `data` (key `2`) on `hello_response` (`t` 4) | Reads optional `data` bytes from `hello_response` (and handles plain `hello_response` without `data` when `required` is `false`) ([Hello Hook](../../contracts/hello-hook/)). |
 | A command with a `file` or `stream` param, or a file action | Tasks whose arg is a file offer | Moves files in `chunk`s with `ack`s ([File transfers](../../contracts/minion-messages/file-transfers/)). |
 | A command with the `tunnel` or `reverse_tunnel` action (`opens`) | Tasks, then tunnel items | Opens, relays and closes streams (items 21 to 28: [Tunnels](../../contracts/minion-messages/tunnels/)). |
 | A command with the `delegate` or `reverse_delegate` action (`serves`) | Tasks, then `delegate` items | Serves the channel kinds its command names for other minions ([Delegation](../../contracts/minion-messages/delegation/)). |

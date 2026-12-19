@@ -122,7 +122,7 @@ everything as it comes, so operators never see the numbers.
 | 1 | `stage` | minion | its public key and a correlation id: its first message | [Sessions](sessions/#stage) |
 | 2 | `stage_response` | core | a temporary id and new keys, encrypted to that public key | [Sessions](sessions/#stage) |
 | 3 | `hello` | minion | the host and process: opens a session, or updates it | [Sessions](sessions/#hello) |
-| 4 | `hello_response` | core | the session id | [Sessions](sessions/#hello) |
+| 4 | `hello_response` | core | the session id, and optional factory `data` | [Sessions](sessions/#hello), [Hello Hook](../hello-hook/) |
 | 5 | `sleep_update` | minion | its check-in schedule changed | [Sessions](sessions/#late-and-lost-sessions) |
 | 6 | `rehello` | core | send a `hello` again (a `bind-call` minion's first call) | [Sessions](sessions/#hello) |
 | 7 | `get_tasks` | minion | it takes new tasks, and how many at most | [Tasks and results](tasks-and-results/#asking-for-tasks) |

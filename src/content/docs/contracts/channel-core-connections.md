@@ -220,7 +220,10 @@ core speaks first, and that core has to be told where the page is:
 6. **After.** Calls go under the session id; the page takes the id from what
    the channel delivers, checks the tag with its build keys, and answers
    under the same id, so it needs to remember nothing. `hello_response` is
-   not needed, and the `hello` is the session's first check-in: core holds
+   not needed (unless the factory's [`hello_hook`](../hello-hook/)
+   returned `data`, in which case core delivers `hello_response` at the head
+   of an immediate call under the session id), and the `hello` is the
+   session's first check-in: core holds
    the id. Failed calls leave the session open and show it unreachable
    since then, as missed check-ins show other sessions late.
 7. **The end.** Removing the target stops the calls, nothing more: the

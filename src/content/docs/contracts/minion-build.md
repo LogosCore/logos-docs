@@ -169,6 +169,7 @@ Declared in `module.register` under `build`:
 | `minion_config` | Optional, `false` by default (refused on a pure-bundle schema). The factory wants each minion build's settings numbered, as a minion reads them: core sends a [minion config](#the-minion-config) with each minion build request (`minion_config`), numbered CBOR for the factory to use as it decides. Every minion schema numbers its channels, fields and connection parameters, so core can make one for any minion build. |
 | `default_feedback_ignores[]` | Optional (refused on a pure-bundle schema). Feedback codes (e.g. `core.restart`) that new sessions of the factory's minion builds ignore by default. Seeded into each session's ignore rules when the session opens (copy-on-create): ignored entries are still kept and shown dimmed, and operators can remove any seeded rule per session ([Feedback](../minion-messages/sessions/#feedback)). |
 | `dynamic_commands` | Optional (draft, refused on a pure-bundle schema; [Dynamic Commands](../dynamic-commands/)). `{ add, remove, remove_prepare }`: whether the factory's minions can load (`add`) and/or unload (`remove`) commands in live sessions by default, and whether `remove` calls `factory.commands.prepare` first (`remove_prepare`). Overridable per target and per command. |
+| `hello_hook` | Optional (refused on a pure-bundle schema; [Hello Hook](../hello-hook/)). `{ enabled, required, rehello, timeout, api_scopes }`: runs `factory.hello` when a minion says `hello` so the factory can attach custom `data` bytes to `hello_response` and/or call core's [API](../factory-api/) with an `lgf_…` token. Overridable per `minion` target. |
 
 A target:
 
@@ -190,6 +191,7 @@ A target:
 | `crypto`, `envelope` | Optional (`minion` targets only; refused on `bundle` targets). Replace the schema's for this target's builds ([Codecs](../minion-messages/codecs/)): one factory may build a minion in a compiled language and one in a script. A target whose codec is not core's CBOR with core's suite connects through no [agentless](../agentless-channels/) kind: core refuses such a build. |
 | `default_feedback_ignores[]` | Optional (`minion` targets only; refused on `bundle` targets). Additional feedback codes ignored by default on new sessions of this target, merged with `BuildSchema.default_feedback_ignores[]`. |
 | `dynamic_commands` | Optional (draft, `minion` targets only; refused on `bundle` targets; [Dynamic Commands](../dynamic-commands/)). `{ add, remove, remove_prepare }`: overrides the schema's defaults for commands on this target. |
+| `hello_hook` | Optional (`minion` targets only; refused on `bundle` targets; [Hello Hook](../hello-hook/)). `{ enabled, required, rehello, timeout, api_scopes }`: replaces `BuildSchema.hello_hook` for builds of this target (`{ "enabled": false }` opts the target out). |
 
 - Core validates the schema at registration (structure, limits, defaults
   against their own specs) and refuses a registration whose schema is invalid
@@ -228,6 +230,10 @@ A target:
   effective target (schema and target merged). They match by code only (no
   free-text messages) and are snapshotted onto each build when queued, so
   updating a factory's schema never changes rules on existing sessions.
+- `hello_hook` takes `timeout` between `100ms` and `30s` (`5s` by
+  default) and `api_scopes` from the known [permission scopes](../factory-api/#permission-scopes)
+  without duplicates; when `enabled` is `false`, setting `required`, `rehello`,
+  `timeout` or `api_scopes` is refused.
 - Labels are up to 120 characters and descriptions up to 1,000, as in a
   management manifest.
 - The build schema belongs to the **factory kind** (`module_name`), and each
@@ -802,7 +808,8 @@ creates **no minion of its own**:
   `kind: "bundle"`, `channels` is omitted (and refused if non-empty), as are
   `crypto`, `envelope`, `codec`, `commands`, `factory_commands`, `error_codes`,
   `error_codes_per_build`, `failover`, `max_tasks`, `compression`,
-  `persisted_sessions` and `minion_config`. Shared `BuildSchema.fields` apply to
+  `persisted_sessions`, `minion_config`, `default_feedback_ignores`,
+  `dynamic_commands` and `hello_hook`. Shared `BuildSchema.fields` apply to
   every `bundle` target and carry no `num`.
 - **Mixed factories.** When a factory declares both `minion` and `bundle`
   targets, `BuildSchema.fields` (which carry `num` for `minion_config`) and

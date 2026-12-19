@@ -48,6 +48,7 @@ servers depending on the operation:
 | Log batches | module → core | — (pub/sub on `logos.module.logs`) | live log records, while a stream is open |
 | Builds | core → factory | **factory** (its `rpc_queue`) | `factory.build`, `factory.build.cancel` |
 | Dynamic commands ([Dynamic Commands](../dynamic-commands/)) | core → factory | **factory** (its `rpc_queue`) | `factory.commands.prepare` |
+| Hello hook ([Hello Hook](../hello-hook/)) | core → factory | **factory** (its `rpc_queue`) | `factory.hello` |
 | Task processing ([Task Processing](../task-processing/)) | core → factory | **factory** (its `rpc_queue`) | `factory.preprocess`, `factory.postprocess` |
 | Composite commands ([Task Outsourcing](../task-outsourcing/)) | core → factory | **factory** (its `rpc_queue`) | `factory.compose` |
 | Factory commands ([Factory Commands](../factory-commands/)) | core → factory | **factory** (its `rpc_queue`) | `factory.command`, `factory.command.cancel` |
@@ -71,7 +72,7 @@ graph LR
     CH -- "AMQP: register, heartbeat, log batches, file fetches" --> CS
     CS -- "AMQP RPC: management, log tail, file distribution" --> CH
     FA -- "AMQP: register, heartbeat, build progress/log/result, factory.command reports" --> CS
-    CS -- "AMQP RPC: factory.build, factory.commands.prepare, factory.preprocess/postprocess, factory.compose, factory.command, cancel, management, log tail" --> FA
+    CS -- "AMQP RPC: factory.build, factory.commands.prepare, factory.hello, factory.preprocess/postprocess, factory.compose, factory.command, cancel, management, log tail" --> FA
     FA -- "HTTP: build and task files, artifact, API (lgf_ token). Factory link: codecs" --> CS
 ```
 
@@ -119,6 +120,7 @@ Every contract in this section follows the same baseline:
 | [Minion Build](../minion-build/) | Build schemas, minion and bundle builds, artifact inputs and `accepts` matching, the minion config, minion error codes, self-describing artifact descriptors (`format`, `platform`, `traits`) and structured artifact `metadata` | Core ↔ Factory | Built |
 | [Build Recipes](../build-recipes/) | Multi-step build and bundle DAGs orchestrated by core over `factory.build`: global recipe templates, portable JSON export/import, static/dynamic compatibility checking, and single-sink bundle output | Core (over `factory.build`) | Built |
 | [Dynamic Commands](../dynamic-commands/) | Adding and removing minion commands in live sessions: cascading `dynamic_commands` (`add`, `remove`, `remove_prepare`), per-build `command_loader` toggle, `factory.commands.prepare`, `command_ctl` and `command_update` | Core ↔ Factory, Minion ↔ Core | Draft |
+| [Hello Hook](../hello-hook/) | Running factory code (`factory.hello`) when a minion says `hello` to attach custom `data` bytes to `hello_response` and/or read and write operation records via `api_scopes` | Core ↔ Factory, Core → Minion | Built |
 | [Task Processing](../task-processing/) | Command `preprocess` and `postprocess` hooks: a factory prepares a task's wire args and files before dispatch, and turns the minion's raw output into the task's result after | Core ↔ Factory | Built |
 | [Task Outsourcing](../task-outsourcing/) | Composite commands: their factory's code runs the session's other commands as subtasks, before and after the command's own op | Core ↔ Factory | Built |
 | [Factory Commands](../factory-commands/) | Commands a factory runs itself, never a minion, in every session of its builds | Core ↔ Factory | Built |

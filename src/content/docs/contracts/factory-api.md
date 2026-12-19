@@ -4,13 +4,14 @@ title: "Factory API Access"
 
 A factory's task code — [`preprocess` and `postprocess`](../task-processing/),
 a [`composite`](../task-outsourcing/) command, or a
-[`factory_command`](../factory-commands/) — may read more of the task's
+[`factory_command`](../factory-commands/) — and its [`hello_hook`](../hello-hook/)
+may read more of the
 session, its build or its operation, and record what it found back into the
 operation: hosts, credentials, hashes, wiki pages, task-board items, timeline
 events and kept files. Rather than packing the whole session and build into
 every control-plane message or inventing a second API for factories, every
-task call carries a slim, uniform header of IDs and, when the command declares
-**`api_scopes`**, a short-lived **task token** (`lgf_…`) good for core's
+call carries a slim header of IDs and, when the command or `hello_hook` declares
+**`api_scopes`**, a short-lived **bearer token** (`lgf_…`) good for core's
 existing [API](../../guides/using-the-api/) (`/api/v1/graphql` and REST)
 within that one operation.
 
@@ -78,13 +79,16 @@ Each contract adds only what is specific to its step:
 - [`factory.postprocess`](../task-processing/#factorypostprocess): `wire_args`, `ctx` and `result` (with inline `out`/`data` or signed `out_url`/`data_url` and `files[]`).
 - [`factory.compose`](../task-outsourcing/#the-calls): `seq`, `event`, `commands[]`, `own_op`, `subtasks_under_way`, `subtasks_ended`, `ctx`, `end` / `ends`.
 - [`factory.command`](../factory-commands/#factorycommand): nothing else — full `session` and `build` records are fetched on demand with `session:read` and `build:read` instead of travelling inline on the broker.
+- [`factory.hello`](../hello-hook/#factoryhello): a session-opening call (`call_id` in place of `task_id`, plus `event`, `hello`, `build`, `conn` and `max_data_bytes`) that mints `api_token` and `api_scopes` under the same mechanism when `hello_hook.api_scopes` is declared.
 
 ## Declaring `api_scopes`
 
 A factory declares the scopes a command needs in its [build
 schema](../minion-build/#commands), on a command in `commands[]` (one that
-declares `preprocess`, `postprocess` or `composite`) or on a command in
-[`factory_commands[]`](../factory-commands/#a-factory-command):
+declares `preprocess`, `postprocess` or `composite`), on a command in
+[`factory_commands[]`](../factory-commands/#a-factory-command), or on
+[`hello_hook`](../hello-hook/#declaring-hello_hook) (at the schema or
+`minion` target level):
 
 ```json
 {
@@ -129,8 +133,8 @@ confined to `session_id` and `build_id`):
 
 | Scope | Area | What it grants | GraphQL and REST surface |
 |---|---|---|---|
-| `session:read` | Task's session | Read the task's own session (`session_id`): its `hello`, `acting` identity, internal and external `peers`, check-in `sleep`, active and declared connections, unread feedback counts, persisted-session restarts, and session `crypto` metadata ([Reading the session and its build](#reading-the-session-and-its-build)). Never lists other sessions of the operation. | `minionSession(id)` (only `session_id`); `GET /api/factory/tasks/:task/session` |
-| `build:read` | Session's build | Read the session's build (`build_id`): target, platform, `schema_version`, resolved `values` (secret fields included), `commands`, connections, drawn `error_codes`, warnings, the raw `factory.build` `request` (with credentials and build keys), and fresh download links for build `files` and `artifact` (or the session's build snapshot when the build record was deleted). Never lists other builds. | `build(id)` (only `build_id`); `GET /api/factory/tasks/:task/build`, `/artifact`, `/build-files/:file` |
+| `session:read` | Session | Read the call's own session (`session_id`): its `hello`, `acting` identity, internal and external `peers`, check-in `sleep`, active and declared connections, unread feedback counts, persisted-session restarts, and session `crypto` metadata ([Reading the session and its build](#reading-the-session-and-its-build)). Never lists other sessions of the operation. | `minionSession(id)` (only `session_id`); `GET /api/factory/tasks/:task/session`; `GET /api/factory/sessions/:session` (`factory.hello` on `claim` / `rehello`) |
+| `build:read` | Session's build | Read the session's build (`build_id`): target, platform, `schema_version`, resolved `values` (secret fields included), `commands`, connections, drawn `error_codes`, warnings, the raw `factory.build` `request` (with credentials and build keys), and fresh download links for build `files` and `artifact` (or the session's build snapshot when the build record was deleted). Never lists other builds. | `build(id)` (only `build_id`); `GET /api/factory/tasks/:task/build`, `/artifact`, `/build-files/:file`; `GET /api/factory/sessions/:session/build`, `/artifact`, `/build-files/:file` (`factory.hello`) |
 | `hosts:read` | Findings — hosts | List, filter (`search`, `updatedSince`) and read hosts in `operation_id`. | `hosts`, `host` |
 | `hosts:write` | Findings — hosts | Create and update hosts in `operation_id`, including bulk creation and parsing tool output into host records. Implies `hosts:read`. No host deletion. | `createHost`, `createHosts`, `updateHost`, `parseHostImport` |
 | `credentials:read` | Findings — credentials | List, filter (`search`, `tag`, `type`, `updatedSince`) and read credentials in `operation_id`, **secret material included**, plus tags in use. | `credentials`, `credential`, `credentialTags`, `GET /api/v1/exports/credentials.csv` |
@@ -197,6 +201,12 @@ effective_scopes = expand(command.api_scopes) ∩ caller_authority
    - Tasks core queues on its own (such as automatic file-browser helpers)
      receive only `session:read` and `build:read` when declared — never
      operation-wide `*:write` scopes.
+4. **Incoming `hello` (`factory.hello`)**:
+   - Authority is delegated from the user (and agent key, if any) that created
+     the build (`actor`), capped at `OPERATOR` and checked against their current
+     membership, role and agent-key settings ([API access in `factory.hello`](../hello-hook/#api-access-in-factoryhello)). Writes are attributed as
+     **`<module_name> (hello, via <username>)`** (or via `<agent_name> via <username>`),
+     linked to `session_id`.
 
 ### Attribution
 
@@ -247,6 +257,7 @@ Content-Type: application/json
 | Call | Token lifetime | Revocation |
 |---|---|---|
 | `factory.preprocess`, `factory.postprocess`, `factory.compose` | Until `deadline + 1m` (matching the call's `upload_url` and file links); each `factory.compose` step receives a fresh token. | Expires at `deadline + 1m`, or immediately once the task leaves its hook/composing state or is cancelled. |
+| `factory.hello` | Until `deadline + 1m`. | Expires at `deadline + 1m`, or immediately once `factory.hello` finishes. |
 | `factory.command` | 5-minute rolling lease; each `factory.command.output` reply (`{ "task_id": "…", "seq": 1, "ack": true, "api_token": "lgf_…" }`) returns a refreshed token while the command runs. | Immediately when core records `factory.command.result` or cancels the task (`factory.command.cancel`). |
 
 ## Reading the session and its build
