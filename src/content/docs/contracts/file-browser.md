@@ -89,7 +89,8 @@ Browser**: a work pane tab, beside the session's console tabs, of the
 snapshot of the session's machine.
 
 - **Its header**: the session its actions run through (**Act as**), the
-  machine's search, **Show deleted**, and **Auto-list**: with it on,
+  machine's search, **Export / Sync** ([below](#exporting-and-syncing-downloaded-files)),
+  **Show deleted**, and **Auto-list**: with it on,
   entering a folder never listed lists it (its `list_dir`, once while the
   tab shows it), and entering the machine's roots while none holds a
   volume lists its volumes (its [`list_volumes`](../task-results-and-actions/#list_volumes),
@@ -137,7 +138,8 @@ machine's roots, its `list_volumes`),
 **Upload here** and **Walk from here** (the folder), and in an entry's menu
 **Open**, **List directory**, **Walk from here** (a folder and those under
 it, [`walk_dir`](../task-results-and-actions/#walk_dir)), **Download**,
-**Stream**, **Upload here…**, **Delete…** and **Open downloaded file**, each
+**Stream**, **Upload here…**, **Delete…**, **Open downloaded file** and, on a
+folder, **Download collected files (.zip)** ([below](#exporting-and-syncing-downloaded-files)), each
 a submenu when the session has several commands for it. A queued task says so, with a link to the session's
 console; the snapshot changes when it ends.
 
@@ -158,6 +160,70 @@ name (a part of it, any case) or by a glob (`*.kdbx`, `id_rsa*`), over all its
 folders, with the deleted ones when Show deleted is on; two characters at
 least. Results are paths, paged by core; a folder opens, another entry opens
 its folder at it.
+
+## Exporting and syncing downloaded files
+
+Core exports and serves over read-only WebDAV the files it already holds in a
+machine's snapshot (`downloaded` entries whose kept file is complete), placed
+in the host's folder hierarchy. Nothing is asked of a minion for it.
+
+### What is in the tree
+
+- **Kept downloads only.** Entries without a complete kept file (listed-only
+  paths, uploads, or streams core kept no copy of) do not appear; only
+  complete downloaded files and the folders on the way to them do.
+- **Newest download.** When an entry was downloaded more than once, core
+  serves its newest complete download, with the entry's `modified` timestamp
+  when known (else when the download completed) and `ETag` set to its
+  SHA-256.
+- **Deleted entries stay.** An entry marked gone (`gone_at` set after it was
+  downloaded) stays in the archive and WebDAV tree as long as core holds its
+  file.
+- **Cross-platform paths.** Host paths map to relative `/` paths safe on
+  Unix, macOS and Windows destinations:
+
+| Host path | Path in archive and WebDAV |
+|---|---|
+| `/etc/ssh/sshd_config` | `etc/ssh/sshd_config` |
+| `C:\Users\alice\loot.kdbx` | `C/Users/alice/loot.kdbx` |
+| `\\filesrv\share\policies.xml` | `UNC/filesrv/share/policies.xml` |
+
+### From the browser
+
+- **Download collected files (.zip)**, in a folder's context menu (in the
+  table and the folder tree), downloads a `.zip` of all kept downloads under
+  that folder, with paths relative to that folder.
+- **Export / Sync**, in the tab's header, downloads the current folder's or
+  the whole machine's kept downloads as `.zip`, and gives the `https://` and
+  `webdavs://` WebDAV URLs and `rclone` commands for mirroring the machine or
+  the operation to external storage.
+
+### HTTP and WebDAV
+
+Available to any member of the operation (viewers included), with a browser
+session or a personal API key (`lgs_…`, read-only keys included; closed to
+`lga_…` agent keys):
+
+| Route | What |
+|---|---|
+| `GET /api/v1/sessions/{id}/file-browser/export.zip` | Streams a `.zip` of the session's machine's kept downloads (`?path=<folder>` narrows to that folder and below; `HEAD` probes availability; `404` when no kept download matches). |
+| `/api/v1/sessions/{id}/dav/` | Read-only WebDAV root for the session's machine (stays reachable after the session closes). |
+| `/api/v1/operations/{id}/dav/` | Read-only WebDAV root for the operation: one top-level folder per machine holding kept downloads (`<source>_<value>`, or `session_<id>` where a session has no lasting `machine_id`). |
+
+The WebDAV routes answer `OPTIONS`, `PROPFIND`, `GET` and `HEAD`; write
+methods answer `405`. Opening a WebDAV folder URL in a signed-in browser
+renders an HTML directory index. Besides `Authorization: Bearer lgs_…`, the WebDAV
+routes accept HTTP `Basic` authentication with any username and a personal
+`lgs_…` API key as the password, so `rclone` and OS WebDAV clients (`webdavs://`
+in Dolphin, Finder, Explorer) work without custom headers:
+
+```bash
+rclone copy \
+  --webdav-url "https://<core>/api/v1/sessions/<session-id>/dav/" \
+  --webdav-user "logos" \
+  --webdav-pass "$(rclone obscure 'lgs_...')" \
+  :webdav: ./collected-files
+```
 
 ## API
 
@@ -192,3 +258,12 @@ command and params, as from a listing.
 - **Why the latest listing wins.** A view per host user is truer to what each
   can see, but most hosts are one or two users, and an operator usually
   wants what was seen last. The folder says who listed it.
+- **Why pull over WebDAV, not push from core.** Outbound `rsync` or
+  external-storage connectors inside core would make core hold third-party
+  storage credentials and open outbound connections from its network.
+  Read-only WebDAV lets `rclone` pull incrementally over core's existing
+  HTTPS port and personal API keys to any external storage backend.
+- **Why deleted entries stay in exports and WebDAV.** An operator often
+  downloads a file and deletes it from the host afterward; dropping `gone_at`
+  entries from WebDAV would make `rclone sync` delete collected files on the
+  destination.
