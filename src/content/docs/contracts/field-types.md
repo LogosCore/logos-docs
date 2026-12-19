@@ -31,7 +31,7 @@ tests run alike.
 | Field | Meaning |
 |---|---|
 | `key` | Identifier, `^[a-z][a-z0-9_]{0,62}$`, unique within its list. |
-| `num` | The field's number on the wire, 1 to 65535: required of a `minion` build's fields and connection parameters, a connection schema's fields, and any command param sent to a minion, which a minion reads by number; refused for a module's own fields, for a `bundle` target's build fields *(draft)*, for artifact `metadata` fields, for `factory_commands` params, for a `composite` command with no `op` of its own, for params core adds to a command of its [action](../task-results-and-actions/), and for `params` paired with `wire_params`. A number stays its field's: a new field takes one never used, and a removed field's is not given again ([Field numbers](../minion-connection/#field-numbers)). |
+| `num` | The field's number on the wire, 1 to 65535: required of a `minion` build's fields and connection parameters, a connection schema's fields, and any command param sent to a minion, which a minion reads by number; refused for a module's own fields, for a `bundle` target's build fields, for artifact `metadata` fields, for `factory_commands` params, for a `composite` command with no `op` of its own, for params core adds to a command of its [action](../task-results-and-actions/), and for `params` paired with `wire_params`. A number stays its field's: a new field takes one never used, and a removed field's is not given again ([Field numbers](../minion-connection/#field-numbers)). |
 | `type` | One of the [types](#types). |
 | `label`, `description` | Shown in the UI. Up to 120 and 1000 bytes. |
 | `group`, `order`, `unit`, `placeholder` | UI hints only. |

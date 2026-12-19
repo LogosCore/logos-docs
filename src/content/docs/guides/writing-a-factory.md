@@ -2,7 +2,7 @@
 title: "Writing a Factory"
 ---
 
-A factory builds minions — or, with `kind: "bundle"` targets *(draft)*,
+A factory builds minions — or, with `kind: "bundle"` targets,
 packages and transforms existing build artifacts into new ones ([Bundles and
 artifact inputs](../../contracts/minion-build/#bundles-and-artifact-inputs)). It declares a [build
 schema](../../contracts/minion-build/#the-build-schema) when it registers;
@@ -408,11 +408,6 @@ or `job.Log()`.
 
 ### Bundle targets and artifact inputs
 
-:::caution[Draft]
-Bundle targets and `inputs` on `factory.Job` are an agreed design, not built yet
-([Bundles and artifact inputs](../../contracts/minion-build/#bundles-and-artifact-inputs)).
-:::
-
 A factory that wraps or packages existing builds declares `Kind:
 protocol.BuildKindBundle` (`"bundle"`) on those targets and lists their slots in
 `Inputs` (a pure-bundle factory omits `Channels`, `Crypto`, `Commands` and field
@@ -507,7 +502,7 @@ before the builder sees it:
 | `error_codes` | Drawn exit codes for non-fixed error codes when `error_codes_per_build` is on (`job.Request.ExitCode(code)`). | Yes (not part of `minion_config`: baked in separately). |
 | `envelope` | The target's envelope, present when it is not `cbor`. | Yes. |
 | `values`, `files`, `credentials` | Every field with a value or a default; the files and credentials they name. | The factory's choice. A file's bytes are the factory's to handle. |
-| `inputs`, `input_artifacts` *(draft)* | Input slot bindings (`key` → `[]build_id`) and each source build's artifact descriptor, `metadata` and signed download `url`. | Wrapped or transformed into the output artifact (`bundle` targets omit `crypto`, `connections`, `failover`, `commands`, `max_tasks`, `compression`, `session_id`, `error_codes`, `envelope` and `minion_config`). |
+| `inputs`, `input_artifacts` | Input slot bindings (`key` → `[]id`) and each source build's or build file's artifact descriptor, `metadata` and signed download `url`. | Wrapped or transformed into the output artifact (`bundle` targets omit `crypto`, `connections`, `failover`, `commands`, `max_tasks`, `compression`, `session_id`, `error_codes`, `envelope` and `minion_config`). |
 | `minion_config` | For a schema that declares `minion_config`: the settings above, numbered ([below](#the-minion-config)). | The factory's choice. |
 | `artifact`, `deadline`, `actor` | Where the artifact goes and how large it may be, when core stops waiting, who built. | No. |
 
@@ -736,7 +731,7 @@ self-signed certificate).
    a `num`, every minion command an `op` (save a composite with no op of its
    own) and each param going to the minion a `num` (omitted on op-less
    composites, core's own action params, `factory_commands`, artifact
-   `metadata` fields *(draft)*, and `params`
+   `metadata` fields, and `params`
    paired with `wire_params`); once given, a number stays its field's or
    command's. A field or target removed,
    renamed or given another meaning raises `version`; a command retired or

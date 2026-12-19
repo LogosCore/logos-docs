@@ -130,8 +130,12 @@ the cleanups, that happens when:
 
 - an operator deletes a recording, a build's artifact bytes, or a build;
 - an operation is deleted, with everything core kept for it;
-- core drops a task upload no task needs, and a build upload nothing refers
-  to;
+- core drops a task upload no task needs, a build file upload no build refers
+  to after 24 hours, and intermediate bundle outputs once a [build recipe](../contracts/build-recipes/)
+  finishes;
+- the operation-file retention policy, when turned on, deletes idle or used-up
+  distribution groups past the configured retention age unless pinned with
+  **Keep**;
 - the wiki's sweepers, when on (`WIKI_SWEEPER_ENABLED`), delete attachments
   no document refers to.
 

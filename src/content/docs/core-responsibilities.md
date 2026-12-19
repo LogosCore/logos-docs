@@ -40,7 +40,7 @@ See [Module Management](../contracts/module-management/) and
 - Run minion builds: validate a build against the factory's build schema, queue
   it, offer it to a live factory instance, follow its plan and progress, check
   the artifact it uploads, and record the minion a successful build creates.
-- *(Draft)* Orchestrate multi-step build and bundle pipelines ([Build Recipes](../contracts/build-recipes/)) across factory targets, keeping only root minion builds and the final bundle artifact.
+- Orchestrate multi-step build and bundle pipelines ([Build Recipes](../contracts/build-recipes/)) across factory targets, keeping only root minion builds and the final bundle artifact.
 
 See [Minion Connection Schema](../contracts/minion-connection/),
 [Minion Build](../contracts/minion-build/), and

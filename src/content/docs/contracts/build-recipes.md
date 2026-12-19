@@ -2,10 +2,6 @@
 title: "Build Recipes"
 ---
 
-:::caution[Draft]
-An agreed design, not built yet.
-:::
-
 A **build recipe** is a saved, reusable directed acyclic graph (DAG) of build
 and bundle steps that core runs end to end, keeping only any minion builds at
 its roots and **one** final `bundle` build for its output.
@@ -40,8 +36,8 @@ whose output becomes the stored final artifact.
 flowchart LR
     M["Minion node (alpha · windows-exe)"] -->|"exe (windows/amd64)"| Z["Bundle node (packer · zip)"]
     I["Input slot (Decoy PDF)"] -->|"file"| Z
-    Z -->|"zip (any)"| D["Bundle node (packer · iso)"]
-    D -->|"iso (any)"| H["Sink bundle node (packer · html)"]
+    Z -->|"zip (any/any)"| D["Bundle node (packer · iso)"]
+    D -->|"iso (any/any)"| H["Sink bundle node (packer · html)"]
     H --> A["Final bundle build (.html)"]
 ```
 
@@ -49,7 +45,7 @@ flowchart LR
 
 | Kind | Role in the graph | Upstream edges | What running it keeps |
 |---|---|---|---|
-| `minion` | Root node. Runs a factory target of `kind: "minion"`. | None (or wired to declared `inputs`, for a minion target that takes them). | A normal `minion` [build](../minion-build/#build-records-and-minions) and its minion, so sessions link to it as usual. |
+| `minion` | Root node. Runs a factory target of `kind: "minion"`. | None. | A normal `minion` [build](../minion-build/#build-records-and-minions) and its minion, so sessions link to it as usual. |
 | `input` | Root node. Represents an external artifact supplied at run time: an existing build in the operation or an uploaded file. | None. | Nothing of its own; feeds downstream `bundle` slots. |
 | `bundle` | Internal or sink node. Runs a factory target of `kind: "bundle"`. | One or more incoming edges bound to the target's declared `inputs` slots. | **Intermediate `bundle` node:** nothing (its output is temporary and discarded once downstream steps finish). **Sink `bundle` node:** one `bundle` build holding the final downloadable artifact. |
 
@@ -62,8 +58,9 @@ Graph invariants enforced when saving or running a recipe:
   which is or leads to the sink.
 - **Bounds**: at most 32 nodes and 64 edges per recipe.
 - **Slot arity**: every required `inputs` slot on each `bundle` node is wired
-  (or marked as a run-time input); a slot without `multiple: true` accepts at
-  most one incoming edge, and a `multiple: true` slot respects `max_items`.
+  from upstream `minion`, `input`, or `bundle` nodes; a slot without
+  `multiple: true` accepts at most one incoming edge, and a `multiple: true`
+  slot respects `max_items`.
 
 ### Edges and intermediate filenames
 
@@ -88,13 +85,13 @@ Saved recipes are **global across Logos** (like community skills), so an
 operator designs a delivery chain once and runs it in any operation they have
 operator access to:
 
-- **Visibility**: every authenticated user (and MCP agent key with build read
-  scope) can list and read saved recipes.
-- **Ownership**: any user with operator privileges in at least one operation (or
-  an admin) can create a recipe or **duplicate** an existing one; only the
-  recipe's creator or an admin can update or delete it.
+- **Visibility**: every authenticated user can list and read saved recipes.
+- **Ownership**: any user with operator privileges (or an admin) can create a
+  recipe or **duplicate** an existing one; only the recipe's creator or an admin
+  can update or delete it.
 - **Ad-hoc runs**: an operator can also build a graph on the canvas and click
-  **Run** immediately without saving it first.
+  **Run now…** immediately without saving it first. Recipes cannot be executed
+  in the shared Public operation.
 
 ## Parameter binding: Fixed in Recipe vs. Ask on Run
 
@@ -106,21 +103,24 @@ setting on a node uses one of two binding modes:
 | **Fixed in Recipe** | Value is saved in the recipe node and used on every run without prompting. | Reusable technique settings: target architecture, sleep/jitter defaults, archive options, ISO volume label, HTML template, compression, command selection. |
 | **Ask on Run** | Exposed on the consolidated **Run Recipe** form when an operator starts a run (optionally with a default value and prompt label). | Per-run values (such as an archive password or disguised filename) and **all operation-bound references**. |
 
-### Operation-bound fields are always Ask on Run
+### Sensitive and operation-bound fields are always Ask on Run
 
 Because channel endpoints, credentials, build files, and existing builds belong
-to a single operation, a global recipe never hardcodes operation-scoped
-items:
+to a single operation — and global recipes are readable across users — a global
+recipe never hardcodes secrets or operation-scoped items:
 
 - **`minion` node connections**: bound at run time in the target operation
   (from that operation's endpoints or entered inline).
+- **`secret` fields** (for example an archive or stager password): prompted at
+  run time so cleartext secrets are never stored in shared global recipes.
 - **`credential` / `credential_list` fields**: bound at run time from the target
   operation's credentials.
 - **`file` fields** (for example a signing certificate or icon): bound at run
   time from the target operation's build files or uploaded on the spot.
 - **`input` root nodes**: bound at run time to an existing succeeded build in
   the target operation or a user-uploaded file (subject to the downstream slot's
-  `allow_files`, `file_metadata`, and platform rules).
+  `allow_files`, `file_metadata`, and platform rules), with an optional
+  **Name inside bundle** override.
 
 When an operator clicks **Run** on a saved recipe, the UI shows one consolidated
 form grouping only the **Ask on Run** fields by node.
@@ -140,7 +140,7 @@ quick-add menu on node $A$'s output), static validation checks:
 | Rule | Static check on $A \to (B, S)$ |
 |---|---|
 | **Format** | If $S.\text{accepts.formats}$ is non-empty, $A$'s `target.format` must be in it (for an `input` root node, its accepted formats are intersected with $S$'s). |
-| **Platform** | If $S.\text{accepts.platforms}$ is non-empty, $A$'s chosen platform (or at least one shared platform when `platform_from` links them) must match (`"any"` matches when listed). Generic containers such as `zip` emit `platform: "any"`, so steps after an archive match against `"any"`. |
+| **Platform** | If $S.\text{accepts.platforms}$ is non-empty, $A$'s chosen platform (or at least one shared platform when `platform_from` links them) must match (`"any"` matches either half when listed). Generic containers such as `zip` emit `platform: "any/any"`, so steps after an archive match against `"any/any"`. |
 | **Required traits** | Every trait in $S.\text{accepts.traits}$ must appear in $A.\text{traits} \cup A.\text{optional\_traits}$. If a required trait is only in $A.\text{optional\_traits}$, the canvas allows the edge with a hint that the trait depends on $A$'s build settings. |
 | **Excluded traits** | No trait in $S.\text{accepts.exclude\_traits}$ may appear in $A$'s guaranteed `target.traits`. |
 | **Required metadata** | Allowed statically with a hint when $S.\text{accepts.metadata}$ is non-empty, because metadata keys and values are produced at build time. |
@@ -190,9 +190,9 @@ sequenceDiagram
      from the same run) directly to the final bundle. Intermediate bundle steps
      leave neither build rows nor stored artifacts behind.
 - **Pipeline and logs**: the final `bundle` build's **Pipeline** view shows
-  every step in the bundle chain in order, and streams live logs grouped under
-  each step's header (`=== [1/3] packer · zip ===`) so any failure points straight
-  to the step that produced it.
+  every build and bundle step in topological order, and streams live logs
+  grouped under each step's header (`=== [2/3] packer · zip ===`) so any failure
+  points straight to the step that produced it.
 - **Parallel branches and timeouts**: independent branches whose inputs are
   ready can run concurrently, and each step gets its own build deadline when
   dispatched.
@@ -221,18 +221,27 @@ sequenceDiagram
 
 - **In Builds (`/builds`)**:
   - **`Builds | Recipes` switch**: toggles between the operation's builds list
-    and the global recipes library (**Run**, **Edit**, **Duplicate**,
-    **Delete**, **New recipe**).
+    and the global recipes library (**Run recipe…**, **Edit** / **View**,
+    **Duplicate**, **Copy as JSON**, **Download as JSON**, **Delete**,
+    **Import**, **New recipe**).
   - **Interactive Recipe Editor**: node-and-wire canvas with typed input/output
     ports, live edge compatibility feedback, a **`+` button** on output ports
-    that lists compatible `bundle` targets and connects them automatically, and
-    a side inspector for node settings, **Fixed / Ask on Run** toggles, and edge
-    filename overrides.
-  - **Quick triggers**: **New build → From recipe…**, and **Bundle with
-    recipe…** in a succeeded build's context menu and details header (listing
-    recipes with a compatible `input` root slot and pre-filling it).
+    that lists compatible `bundle` targets and connects them automatically,
+    read-only inspection with **Duplicate to edit** for recipes owned by other
+    operators, and a side inspector for node settings, **Fixed / Ask on Run**
+    toggles, and edge filename overrides.
+  - **Portable JSON export and import**: recipes export as formatted JSON
+    (`"format": "logos.build-recipe.v1"`, `<slug>.recipe.json`) and import back
+    from pasted text or a `.json` file, automatically flagging factory schema
+    version drift, unknown fields, or legacy fixed secrets switched to **Ask on
+    Run**.
+  - **Quick triggers**: **New build → From recipe**, and **Bundle with recipe**
+    in a succeeded build's context menu and details header (listing recipes with
+    a compatible `input` root slot and pre-filling it).
 - **GraphQL**: `buildRecipes` and `buildRecipe` queries; `createBuildRecipe`,
-  `updateBuildRecipe`, `deleteBuildRecipe`, and `runBuildRecipe` mutations.
+  `updateBuildRecipe`, `deleteBuildRecipe`, and `runBuildRecipe` mutations (Web
+  and personal API keys; MCP agents use single-step `create_build` with
+  `inputs`).
 
 ## Design notes
 
