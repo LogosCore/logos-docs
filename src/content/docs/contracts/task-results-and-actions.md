@@ -86,7 +86,7 @@ A command names them in the [build schema](../minion-build/#commands):
 | [`reg_users`](#reg_users) *(draft)* | The Windows host's user profiles and their `HKCU` hives (loaded or offline) | A table of them: user, SID, state, profile path, Open in Registry Browser |
 | [`screenshot`](#screenshot) | A picture of the host's screen the minion sent core: which one | The picture, in its file's Preview |
 | [`process_list`](#process_list) | The host's processes | A table of them, a tree at first: Kill, List its folder, Download |
-| [`table`](#table) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV; no actions |
+| [`table`](#table) | Rows under columns the data names, each column of a field type | A table of them: sort, search, Download CSV, and any declared `row_actions` |
 | [`media_stream`](#media_stream) | Live audio and video: the tracks, their frames as [`media`](../minion-messages/media/) items apart from the data | A player, live, then the recording; no actions |
 | [`event_sequence`](#event_sequence) | Events at their times, of types the data names, each type's fields of a field type (kept apart from the task's data) | A timeline: filtered by time and a search; updated as they come; no actions |
 
@@ -1571,8 +1571,13 @@ searched and sorted by core, as a process list is:
   word in one cell or another.
 - **A row's context menu** copies the cell right-clicked as it is shown,
   and its value where that differs (a size's bytes, a time's seconds), or
-  the row: its values tab-separated, in the columns' order. No actions:
-  core takes nothing from a table's rows.
+  the row: its values tab-separated, in the columns' order. When the command
+  declares `row_actions` ([Commands](../minion-build/#commands)), each action
+  whose target `command` is available in the session also appears as a button
+  on the row and at the top of its context menu: `"prefill"` (default) opens
+  the session's command form with the bound params filled from the row's
+  cells (matching or clamping enum options and falling back to defaults when
+  a cell is empty), while `"run"` queues the command directly.
 - **Download CSV**, above the table: the whole table, its header the
   columns' labels, each cell its value (a `bytes` its bytes, a `duration`
   its milliseconds, a `datetime` RFC 3339 in UTC, an empty cell empty),
