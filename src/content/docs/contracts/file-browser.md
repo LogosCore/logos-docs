@@ -208,7 +208,8 @@ enabled), or a personal API key (`lgs_…`, read-only keys included; closed to
 | Route | What |
 |---|---|
 | `GET /api/v1/sessions/{id}/file-browser/export.zip` | Streams a `.zip` of the session's machine's kept downloads (`?path=<folder>` narrows to that folder and below; `HEAD` probes availability; `404` when no kept download matches). |
-| `/api/v1/sessions/{id}/dav/` | Read-only WebDAV root for the session's machine (stays reachable after the session closes). |
+| `/api/v1/operations/{operation_id}/machines/{machine_id}/dav/` | Read-only WebDAV root for one machine, addressed by its snapshot key rather than any one session. Use `session:<session_id>` as the key where no lasting `machine_id` exists. |
+| `/api/v1/sessions/{id}/dav/` | Legacy alias for the session's machine's WebDAV root (stays reachable after the session closes). |
 | `/api/v1/operations/{id}/dav/` | Read-only WebDAV root for the operation: one top-level folder per machine holding kept downloads (`<source>_<value>`, or `session_<id>` where a session has no lasting `machine_id`). |
 
 The WebDAV routes answer `OPTIONS`, `PROPFIND`, `GET` and `HEAD`; write
@@ -222,7 +223,7 @@ without custom headers:
 
 ```bash
 rclone copy \
-  --webdav-url "https://<core>/api/v1/sessions/<session-id>/dav/" \
+  --webdav-url "https://<core>/api/v1/operations/<operation-id>/machines/<machine-id>/dav/" \
   --webdav-user "logos" \
   --webdav-pass "$(rclone obscure 'lgs_...')" \
   :webdav: ./collected-files
