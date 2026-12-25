@@ -1250,6 +1250,11 @@ read and checked by `protocol.ReadScreenshot`.
 - **A thumbnail.** Core provides a 400 × 400 px JPEG thumbnail for each
   screenshot (pictures over 40 million pixels or 64 MiB get none).
   `GET /api/v1/minion-files/{id}?thumb=1` serves it inline.
+- **Deletion.** An operation's operator can delete a complete screenshot from
+  its task view or the machine's Media viewer (`deleteScreenshot(id)`). Core
+  deletes its picture, thumbnail, staging chunks and record; the task and its
+  result stay. Downloads and task files cannot be deleted through this
+  mutation, and agent keys are rejected.
 
 How the picture moves, and where core keeps it and its thumbnail, is in
 [File Transfers](../minion-messages/file-transfers/#a-minion-sending-a-file).

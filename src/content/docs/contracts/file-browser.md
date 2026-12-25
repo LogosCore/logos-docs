@@ -183,7 +183,8 @@ core already holds; nothing is asked of a minion for it.
   file.
 - **`logos-screenshots/`.** Every complete screenshot of the machine, named
   `<file-id>-<original-name>`, with its content type, completion time and
-  SHA-256 `ETag`. Incomplete transfers do not appear.
+  SHA-256 `ETag`. Incomplete transfers do not appear. A screenshot deleted
+  from its task or Media view disappears from this folder too.
 - **`logos-recordings/`.** Every ended recording whose bytes core still
   holds, named with its front, task, number and recording ID. Active, failed
   and retention-cleaned recordings do not appear. A converted recording is

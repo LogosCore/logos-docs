@@ -277,10 +277,11 @@ as it relays them, one recording each:
 A session's **Media** tab is its machine's media history: recordings and
 screenshots from every session of that machine, newest first, each labeled
 with its originating session. **All sessions** is the default; the session
-selector narrows both lists to one. Task Recordings tabs and live players
-remain task-scoped. Media recorded before machine keys were kept is backfilled
-from its session; one whose session is gone gets the private `session:<id>`
-key.
+selector narrows both lists to one. An operator can delete a recording or a
+complete screenshot from these views; a screenshot can also be deleted from
+its task view. Task Recordings tabs and live players remain task-scoped.
+Media recorded before machine keys were kept is backfilled from its session;
+one whose session is gone gets the private `session:<id>` key.
 
 ## Design notes
 
