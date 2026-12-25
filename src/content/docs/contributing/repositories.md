@@ -2,7 +2,7 @@
 title: "Repositories"
 ---
 
-Logos is thirteen repositories in the [LogosCore](https://github.com/LogosCore)
+Logos is fourteen repositories in the [LogosCore](https://github.com/LogosCore)
 organization on GitHub: the protocol package, three SDKs, the modules built
 on them, core, the VPN client and these docs. Each Go repository is a Go
 module of its own, and logos-bob-factory holds a second, its minion's. Most
@@ -26,6 +26,7 @@ keeps, never one module.
 | [logos-dumbo](https://github.com/LogosCore/logos-dumbo) | Dumbo: a factory of PHP pages, and the channel that calls them | channel-core, factory-core, module-core, protocol | One image for both, `ghcr.io/logoscore/logos-dumbo`, on `v*` tags |
 | [logos-ssh](https://github.com/LogosCore/logos-ssh) | An [agentless](../../contracts/agentless-channels/) channel over SSH, and its factory | channel-core, factory-core, module-core, protocol | One image for both, `ghcr.io/logoscore/logos-ssh`, on `v*` tags |
 | [logos-raven](https://github.com/LogosCore/logos-raven) | Raven, a test factory for [codecs](../../contracts/minion-messages/codecs/): PowerShell scripts with a codec of their own | factory-core, module-core, protocol | An image, `ghcr.io/logoscore/logos-raven`, on `v*` tags |
+| [logos-crate](https://github.com/LogosCore/logos-crate) | Crate, a factory of general-purpose bundles: ZIP, TAR.GZ, 7z, RAR, ISO, VHD and VHDX | factory-core, module-core, protocol | An image, `ghcr.io/logoscore/logos-crate`, on `v*` tags |
 | [logos-vpn](https://github.com/LogosCore/logos-vpn) | The VPN client an operator runs ([VPN Front](../../contracts/vpn-front/)), and its installers | protocol | On each `v*` tag, a GitHub release: six binaries (Linux, macOS and Windows, amd64 and arm64), `install.sh`, `install.ps1` and `SHA256SUMS` |
 | [logos-core](https://github.com/LogosCore/logos-core) | Core (`core/`, Go), the web app (`frontend/`, React), the wiki's collaboration server (`hocuspocus/`), and `deploy/`: core's nginx front, the Helm chart, the dev Keycloak's realm | protocol; its images carry a logos-vpn release | On pushes to `main` that change them: the images `ghcr.io/logoscore/logos-core`, `logos-frontend`, `logos-hocuspocus` and `logos-nginx`, and the Helm chart (`oci://ghcr.io/logoscore/charts`) |
 | [logos-docs](https://github.com/LogosCore/logos-docs) | This site | nothing | The site, on GitHub Pages, on pushes to `main` |
@@ -53,6 +54,7 @@ graph TD
     SSH[logos-ssh]
     BOB[logos-bob-factory]
     RAVEN[logos-raven]
+    CRATE[logos-crate]
     VPN[logos-vpn]
     CORE[logos-core]
 
@@ -69,6 +71,7 @@ graph TD
     FC --> SSH
     FC --> BOB
     FC --> RAVEN
+    FC --> CRATE
     VPN -. "release binaries" .-> CORE
 ```
 
@@ -80,7 +83,8 @@ same order ([Releasing](../changing-the-protocol/#releasing)):
    `logos-vpn` and `logos-core`.
 3. `logos-golang-channel-core` and `logos-golang-factory-core`.
 4. The modules: `logos-http-channel`, `logos-tcp-channel`,
-   `logos-bob-factory`, `logos-dumbo`, `logos-ssh`, `logos-raven`.
+   `logos-bob-factory`, `logos-dumbo`, `logos-ssh`, `logos-raven`,
+   `logos-crate`.
 
 Core comes a layer after logos-vpn when it takes a new logos-vpn release.
 The docs require nothing.

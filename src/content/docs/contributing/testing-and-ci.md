@@ -98,11 +98,11 @@ tests it times out.
 
 | Repository | Workflow | On | Runs |
 |---|---|---|---|
-| `logos-golang-protocol`, `logos-golang-module-core`, `logos-golang-channel-core`, `logos-golang-factory-core`, `logos-http-channel`, `logos-tcp-channel`, `logos-ssh` | CI (`ci.yml`) | pushes to `main`, `v*` tags, pull requests | `go test ./...`; golangci-lint v2.13.2. The protocol's also its 32-bit builds. |
+| `logos-golang-protocol`, `logos-golang-module-core`, `logos-golang-channel-core`, `logos-golang-factory-core`, `logos-http-channel`, `logos-tcp-channel`, `logos-ssh`, `logos-crate` | CI (`ci.yml`) | pushes to `main`, pull requests | `go test ./...`; golangci-lint v2.13.2. The protocol's also its 32-bit builds. |
 | `logos-dumbo` | CI (`ci.yml`) | the same | The same, with PHP required. |
 | `logos-raven` | CI (`ci.yml`) | the same | The same, with PowerShell required, and a Windows job under Windows PowerShell 5.1. |
 | `logos-vpn` | CI (`ci.yml`) | the same | `go test -race ./...`, the installers' tests under Windows PowerShell 5.1, lint for Linux, macOS and Windows, and `make dist` (not on tags). |
-| `logos-http-channel`, `logos-tcp-channel`, `logos-dumbo`, `logos-ssh`, `logos-raven` | Docker Image (`docker-image.yml`) | `v*` tags | Builds and pushes the image, `linux/amd64` and `linux/arm64`. |
+| `logos-http-channel`, `logos-tcp-channel`, `logos-dumbo`, `logos-ssh`, `logos-raven`, `logos-crate` | Docker Image (`docker-image.yml`) | `v*` tags | Builds and pushes the image, `linux/amd64` and `linux/arm64`. |
 | `logos-vpn` | Release (`release.yml`) | `v*` tags | `make dist`, `SHA256SUMS`, and a GitHub release with the binaries and the installers. |
 | `logos-bob-factory` | none | | Its checks run locally, and in a release. |
 | `logos-core` | Core CI (`ci-core.yml`) | pushes to `main` and pull requests that touch `core/` | `go mod tidy -diff`, `go build ./...`, `go test -race -count=1 ./...`, golangci-lint v2.13.2 with `core/.golangci.yml`. |
