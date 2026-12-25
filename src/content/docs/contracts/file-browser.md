@@ -163,15 +163,17 @@ its folder at it.
 
 ## Exporting and syncing downloaded files
 
-Core exports and serves over read-only WebDAV the files it already holds in a
-machine's snapshot (`downloaded` entries whose kept file is complete), placed
-in the host's folder hierarchy. Nothing is asked of a minion for it.
+Core exports host downloads and serves them together with the machine's
+screenshots and recordings over read-only WebDAV. Everything comes from what
+core already holds; nothing is asked of a minion for it.
 
 ### What is in the tree
 
-- **Kept downloads only.** Entries without a complete kept file (listed-only
-  paths, uploads, or streams core kept no copy of) do not appear; only
-  complete downloaded files and the folders on the way to them do.
+- **Host downloads.** Entries without a complete kept file (listed-only
+  paths, uploads, or streams core kept no copy of) do not appear; complete
+  downloaded files and the folders on the way to them do. Their paths follow
+  the host's folder hierarchy. The `.zip` exports contain these downloads
+  alone, without the virtual media folders below.
 - **Newest download.** When an entry was downloaded more than once, core
   serves its newest complete download, with the entry's `modified` timestamp
   when known (else when the download completed) and `ETag` set to its
@@ -179,6 +181,16 @@ in the host's folder hierarchy. Nothing is asked of a minion for it.
 - **Deleted entries stay.** An entry marked gone (`gone_at` set after it was
   downloaded) stays in the archive and WebDAV tree as long as core holds its
   file.
+- **`logos-screenshots/`.** Every complete screenshot of the machine, named
+  `<file-id>-<original-name>`, with its content type, completion time and
+  SHA-256 `ETag`. Incomplete transfers do not appear.
+- **`logos-recordings/`.** Every ended recording whose bytes core still
+  holds, named with its front, task, number and recording ID. Active, failed
+  and retention-cleaned recordings do not appear. A converted recording is
+  its MP4; before conversion it is the original `.guac`, `.cast` or `.mkv`.
+- **Reserved names.** `logos-screenshots` and `logos-recordings` are virtual
+  folders, kept separate from host paths. The operation-wide tree places
+  them under each machine's folder.
 - **Cross-platform paths.** Host paths map to relative `/` paths safe on
   Unix, macOS and Windows destinations:
 
@@ -210,7 +222,7 @@ enabled), or a personal API key (`lgs_…`, read-only keys included; closed to
 | `GET /api/v1/sessions/{id}/file-browser/export.zip` | Streams a `.zip` of the session's machine's kept downloads (`?path=<folder>` narrows to that folder and below; `HEAD` probes availability; `404` when no kept download matches). |
 | `/api/v1/operations/{operation_id}/machines/{machine_id}/dav/` | Read-only WebDAV root for one machine, addressed by its snapshot key rather than any one session. Use `session:<session_id>` as the key where no lasting `machine_id` exists. |
 | `/api/v1/sessions/{id}/dav/` | Legacy alias for the session's machine's WebDAV root (stays reachable after the session closes). |
-| `/api/v1/operations/{id}/dav/` | Read-only WebDAV root for the operation: one top-level folder per machine holding kept downloads (`<source>_<value>`, or `session_<id>` where a session has no lasting `machine_id`). |
+| `/api/v1/operations/{id}/dav/` | Read-only WebDAV root for the operation: one top-level folder per machine holding kept downloads and the virtual media folders (`<source>_<value>`, or `session_<id>` where a session has no lasting `machine_id`). |
 
 The WebDAV routes answer `OPTIONS`, `PROPFIND`, `GET` and `HEAD`; write
 methods answer `405`. Opening a WebDAV folder URL in a signed-in browser

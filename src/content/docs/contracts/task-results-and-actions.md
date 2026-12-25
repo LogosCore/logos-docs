@@ -1240,19 +1240,25 @@ read and checked by `protocol.ReadScreenshot`.
   [file browser](../file-browser/) takes nothing from it.
 - **Marked as a screenshot.** Screenshots have `kind: "screenshot"` (a
   download's is empty, a [task file](#task-files)'s `task`). GraphQL's
-  `minionFiles(operationId, kind, last, before)` lists an operation's files
-  of one kind (`screenshot`, or `task` for the files operators uploaded),
-  every session's, newest first, a page at a time (50, at most 200), for
-  any member of the operation. Each says its task and session, and a
-  screenshot's its `width`, `height`, `display` and `thumb`.
+  `minionFiles(operationId, kind, machine, sessionId, last, before)` lists an
+  operation's files of one kind (`screenshot`, or `task` for the files
+  operators uploaded), every session's, newest first, a page at a time (50,
+  at most 200), for any member of the operation. `machine` narrows them to
+  one machine, `sessionId` to one session, and both may be given together.
+  Each says its task and session, and a screenshot's its machine key,
+  `width`, `height`, `display` and `thumb`.
 - **A thumbnail.** Core provides a 400 × 400 px JPEG thumbnail for each
   screenshot (pictures over 40 million pixels or 64 MiB get none).
   `GET /api/v1/minion-files/{id}?thumb=1` serves it inline.
 
 How the picture moves, and where core keeps it and its thumbnail, is in
 [File Transfers](../minion-messages/file-transfers/#a-minion-sending-a-file).
-A page of an operation's screenshots, every session's as thumbnails, is for
-later: the `kind`, `minionFiles` and the thumbnails are its ground.
+The session's **Media** tab shows its machine's screenshots from every
+session as thumbnails, with an optional session filter; each picture is
+labeled with the session that produced it. A screenshot keeps the machine key
+its session had when the transfer began (or `session:<id>` for a missing or
+ephemeral machine ID). Older pictures are backfilled the same way as
+[recordings](../tunnel-fronts/#recordings).
 
 ### View
 

@@ -229,6 +229,11 @@ as it relays them, one recording each:
   H.264 in MP4, drawn by `guacenc` at the desktop's size (with its keystroke
   timeline preserved alongside it). Without an encoder none is converted. A
   terminal's is not converted: it is small already.
+- **Task, session and machine**: each recording keeps the task that produced
+  it, that task's session, and the machine key the session had when the
+  recording began (the file browser's `FsMachineKey`, or `session:<id>` for a
+  missing or ephemeral machine ID). The machine key stays with the recording
+  if the session later reports a different one.
 - **Metadata and state**: each recording tracks its number in the task (from
   1), `format` (`guac` or `asciicast`), operator and `client` (`web: <user>` or
   client address), terminal `stream`, desktop settings and dimensions,
@@ -239,8 +244,9 @@ as it relays them, one recording each:
   live as one starts, ends or is deleted.
 - **Read** by anyone of the operation, viewers too: GraphQL
   `recordings(taskId, last, before)`, a task's, the latest first;
-  `operationRecordings(operationId, sessionId, front, since, last,
-  before)`, an operation's, every task's, the latest first;
+  `operationRecordings(operationId, machine, sessionId, front, since, last,
+  before)`, an operation's, every task's, the latest first; `machine` and
+  `sessionId` narrow it, together when both are given;
   `GET /api/v1/recordings/{id}`, one's file, an attachment
   (`desktop-<front>-<task>-<number>.guac`, or
   `terminal-<task>-<number>.cast`, `application/x-asciicast`), its parts
@@ -267,6 +273,14 @@ as it relays them, one recording each:
   without colours. A full-screen
   program's screens (an editor, `top`) are not in it, they are drawn on the
   terminal's other screen; what the shell wrote around them is.
+
+A session's **Media** tab is its machine's media history: recordings and
+screenshots from every session of that machine, newest first, each labeled
+with its originating session. **All sessions** is the default; the session
+selector narrows both lists to one. Task Recordings tabs and live players
+remain task-scoped. Media recorded before machine keys were kept is backfilled
+from its session; one whose session is gone gets the private `session:<id>`
+key.
 
 ## Design notes
 
